@@ -301,6 +301,32 @@ export async function runnerStatus(projects: { repo: string; config: { stages: {
   return out;
 }
 
+export type { GhRunner, RunnerWarning } from "./github/runners";
+
+/** One project's self-hosted runners (null = GitHub would not list them) and what is wrong with where its jobs run. */
+export interface ProjectRunners {
+  repo: string;
+  name: string;
+  runners: import("./github/runners").GhRunner[] | null;
+  warnings: import("./github/runners").RunnerWarning[];
+}
+
+/** Sample runners for demo mode: ovh1 is up, but nothing carries sd-gate, so the warning shows. */
+function demoRunners(p: { config: { stages: { runner?: string }[] } }): import("./github/runners").GhRunner[] {
+  const labels = [...new Set(p.config.stages.map((s) => s.runner).filter((l): l is string => !!l && l !== runnersMod.GITHUB_HOSTED))];
+  return labels.map((l) => ({ name: `${l}-runner`, status: "online", busy: false, labels: ["self-hosted", "Linux", "X64", l].map((name) => ({ name })) }));
+}
+
+/** Runners and warnings for each project. Read-only; never throws. */
+export async function runnerReport(projects: { repo: string; config: import("./types").ProjectConfig }[]): Promise<ProjectRunners[]> {
+  return Promise.all(
+    projects.map(async (p) => {
+      const runners = live() ? await runnersMod.listRunners(p.repo).catch(() => null) : demoRunners(p);
+      return { repo: p.repo, name: p.config.name, runners, warnings: runnersMod.runnerWarnings(p.config, runners) };
+    }),
+  );
+}
+
 export type { ScreenSet, Shot } from "./github/screens";
 /** Newest review screenshots for a stage (taken by the workflow after a deploy). Null in demo mode or when none exist. */
 export async function getScreens(repoSlug: string, stageId: string): Promise<import("./github/screens").ScreenSet | null> {

@@ -25,6 +25,25 @@ Back to the [overview](../README.md).
 | [`engine/contract.md`](../engine/contract.md) | What a project's deploy command must do |
 | [`engine/runner`](../engine/runner) | Runner setup for ovh1 (for the owner to run by hand) |
 
+
+## Where jobs run: your own runners first
+
+Every job Stage Director starts runs on **your own self-hosted runners** unless a project
+explicitly opts in to GitHub's machines. Nothing goes to GitHub-hosted runners by default, so
+nothing is billed as GitHub Actions minutes.
+
+| Job | Runs on (default) | Opt in to GitHub's machines |
+|---|---|---|
+| "Check rules" (the gate) | a runner labelled `sd-gate` | `gateRunner: github` in `stagedirector.yml` (pushes: repo variable `STAGEDIRECTOR_GATE_RUNNER=github`) |
+| Each stage's deploy job | the runner with that stage's `runner:` label | `runner: github` on the stage |
+| Version check (`stagedirector-observe.yml`) | a runner labelled `sd-gate` | repo variable `STAGEDIRECTOR_OBSERVE_RUNNER=github` |
+
+A project needs at least two runners when its deploy job waits on another workflow (Loquio:
+the gate on one while the release builds on the other), or one runner carrying both `sd-gate`
+and the stage label otherwise. The dashboard lists each project's runners under
+**Engines and servers** and on the project page, and warns when a needed label has no online
+runner or when a project still sends jobs to GitHub's machines.
+
 ## Run it locally
 
 ```bash
@@ -119,6 +138,7 @@ capabilities, and memory/CPU caps (`DASHBOARD_MEMORY`, `DASHBOARD_CPUS`).
 2. Copy [`engine/workflow/stagedirector.yml`](../engine/workflow/stagedirector.yml) to `.github/workflows/`.
 3. Make the deploy script follow the [contract](../engine/contract.md).
 4. Add a `CODEOWNERS` file, protect `main`, and create the `stagedirector-<stage>` environments ([runner guide](../engine/runner/README.md)).
+   Register your own runners first: one with the `sd-gate` label for "Check rules" and one with each stage's `runner:` label (see "Where jobs run" above).
 
 ## Live updates and local mode
 

@@ -16,6 +16,8 @@ export const stageSchema = z
     rollback: z.string().min(1).optional(),
     status: z.string().min(1).optional(),
     smokeTest: z.array(z.string().startsWith("/")).optional(),
+    // The label of one of the owner's own self-hosted runners (the normal path).
+    // "github" = opt in to a GitHub-hosted machine.
     runner: z.string().min(1).optional(),
   })
   .strict()
@@ -56,6 +58,8 @@ export const projectConfigSchema = z
       )
       .optional(),
     noDowntime: z.boolean().optional(),
+    // Where "Check rules" runs. Left out = "self-hosted" (a runner labelled sd-gate);
+    // "github" = opt in to GitHub's machines.
     gateRunner: z.enum(["github", "self-hosted"]).optional(),
     type: z.enum(["site", "app"]).optional(),
     host: z.literal("none").optional(),

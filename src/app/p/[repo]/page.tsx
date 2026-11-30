@@ -12,8 +12,8 @@ import { PinButton } from "@/components/PinButton";
 import { RequestsCard } from "@/components/RequestsCard";
 import { mayAnswer } from "@/lib/auth/permissions";
 import { PreviewToggle } from "@/components/PreviewToggle";
-import { RunnerBanner } from "@/components/RunnerBanner";
-import { getActivity, releaseCandidates, repoToSlug, runnerStatus } from "@/lib/data";
+import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
+import { getActivity, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
 import { BuildFromTag } from "@/components/BuildFromTag";
 import { commitLabel, wording } from "@/lib/wording";
@@ -30,9 +30,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
   const n = p.waiting.length;
   const liveUnknown = p.lastKnown === null; // never deployed or checked by Stage Director: no comparison with live
   const liveSync = st(last.id)?.outOfSync ?? [];
-  const [local, runnerHealth, tags, activity] = await Promise.all([
+  const [local, runnerHealth, runners, tags, activity] = await Promise.all([
     readLocalWork(p.repo, p.config.branch),
     runnerStatus([p]),
+    runnerReport([p]).catch(() => []),
     p.config.type === "app" ? releaseCandidates(p.repo, p.config.branch) : Promise.resolve([]),
     getActivity(repoToSlug(p.repo)).catch(() => []),
   ]);
@@ -222,6 +223,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           })}
         </ul>
       </section>
+      <details open={runners.some((r) => r.warnings.length > 0)} className="rounded-[22px] bg-white px-5 py-4 shadow-[0_4px_18px_rgba(30,43,58,.06)]">
+        <summary className="flex min-h-12 items-center font-extrabold">Runners{runners.some((r) => r.warnings.length > 0) ? " · needs a look" : ""}</summary>
+        <div className="pt-2 text-[15px] text-soft">
+          <RunnersPanel reports={runners} showProject={false} />
+        </div>
+      </details>
     </Page>
   );
 }

@@ -9,6 +9,8 @@ type: app
 host: none
 timeoutMinutes: 300
 branch: main
+# Local by default: "Check rules" runs on a runner labelled sd-gate and each stage on
+# loquio-mac (the owner's Mac). runner: github / gateRunner: github opt in to GitHub's machines.
 stages:
   - id: local
     name: Loquio Dev
@@ -22,7 +24,7 @@ stages:
     deploy: scripts/stagedirector.sh deploy beta
     rollback: scripts/stagedirector.sh rollback beta {backup}
     status: scripts/stagedirector.sh status --json
-    runner: github
+    runner: loquio-mac
   - id: live
     name: Released
     url: https://github.com/webdevs-net/loquio/releases/latest
@@ -31,4 +33,4 @@ stages:
     deploy: scripts/stagedirector.sh deploy live
     rollback: scripts/stagedirector.sh rollback live {backup}
     status: scripts/stagedirector.sh status --json
-    runner: github
+    runner: loquio-mac

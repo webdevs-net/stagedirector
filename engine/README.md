@@ -9,11 +9,18 @@ GitHub records.
 | `contract.md` | what each project's deploy command must do; the live gate; records the dashboard reads |
 | `runner/setup-ovh1.sh`, `runner/README.md` | self-hosted runner on ovh1 (**not run**; for the owner) |
 | `compose/` | portable Docker Compose bundle: runner + ssh/rsync/gh/Wrangler/docker CLI (**not run**) |
-| `kits/ssh-compose/` | forced-command SSH deploy for Docker Compose hosts (`stagedirector-remote`), used with `runner: github` + Tailscale (**not installed**) |
+| `kits/ssh-compose/` | forced-command SSH deploy for Docker Compose hosts (`stagedirector-remote`), for a project that opts in to GitHub's machines (`runner: github`) + Tailscale (**not installed**) |
 | `kits/runner-broker/` | quiet pull-only deploys: timer starts an ephemeral runner only when a job is queued; runner talks to a per-stage deploy broker socket, never Docker (**not installed**) |
 | `compose/docker-compose.ephemeral.yml` | the one-job runner container used by `kits/runner-broker` |
 | `examples/meru/` | **Meru (priority)**: staging next to live on vultr1, test-contacts-only mail, guard, contact scrub, files to copy |
 | `patches/mariasplace-deploy.patch`, `.md` | Maria's Place `scripts/deploy.sh` changes (**not applied**) |
+
+**Local first.** Every job runs on the owner's own self-hosted runners: "Check rules" and the
+version check on a runner labelled `sd-gate`, each stage on the runner with its `runner:` label.
+GitHub's machines only when a project opts in: `gateRunner: github`, `runner: github`, or the
+repo variables `STAGEDIRECTOR_GATE_RUNNER=github` / `STAGEDIRECTOR_OBSERVE_RUNNER=github`.
+A project that copied the workflow before this change keeps its old copy (gate on GitHub) until it
+copies the new one.
 
 Lint: `actionlint engine/workflow/stagedirector.yml` (runs shellcheck on the `run:` blocks),
 `shellcheck engine/runner/setup-ovh1.sh`.

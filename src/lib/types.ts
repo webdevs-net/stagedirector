@@ -37,7 +37,7 @@ export interface ProjectConfig {
   liveTodo?: string[];        // manual steps to repeat after a live push
   checks?: CheckConfig[];     // shown in the review step and after each run
   noDowntime?: boolean;       // use release folders + switch when the host allows
-  gateRunner?: "github" | "self-hosted"; // where the "Check rules" job runs; self-hosted = runner labelled sd-gate
+  gateRunner?: "github" | "self-hosted"; // where "Check rules" runs; left out = self-hosted (runner labelled sd-gate), github = opt-in GitHub-hosted
   /** "site" (default) = a website on a host. "app" = a program people download: app wording,
    *  no out-of-sync or backup tools, and the version tag shown next to each stage's commit. */
   type?: "site" | "app";

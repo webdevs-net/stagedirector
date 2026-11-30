@@ -1,4 +1,17 @@
-# Runner on ovh1
+# Runners
+
+Stage Director runs every job on your own self-hosted runners; GitHub's machines only when a
+project opts in (`gateRunner: github`, `runner: github`). Each project needs:
+
+- a runner labelled **`sd-gate`** for "Check rules" (and the optional version check);
+- a runner with each stage's **`runner:` label** for the deploy job.
+
+One runner may carry both. When a deploy waits on another workflow on the same machines (an app
+release), register two, as Loquio does on the owner's Mac (`loquio-mac-1`, `loquio-mac-2`, both
+labelled `loquio-mac` and `sd-gate`). The dashboard lists the runners and warns when a label has
+no online runner.
+
+## Runner on ovh1
 
 > **Not run yet.** `setup-ovh1.sh` was written and linted, never executed. The owner
 > reads it and runs it by hand, as root, on ovh1. Nothing here changes Hostinger.
@@ -10,7 +23,7 @@ ovh1 is Ubuntu with Docker, ~2 GB RAM free, and hosts other client sites. The ru
 - is a systemd service per repo with limits: `MemoryHigh=700M`, `MemoryMax=900M`,
   `CPUQuota=100%`, `TasksMax=256`, `IOWeight=50`, `Nice=10`, `NoNewPrivileges`,
   `ProtectSystem=full` (edit the top of the script to change);
-- has labels `self-hosted,ovh1`;
+- has labels `self-hosted,ovh1` (add `sd-gate` with `LABELS=self-hosted,ovh1,sd-gate` so "Check rules" runs here too);
 - keeps **no host private keys on disk**. Each project host gets its own ed25519 key; the
   private half goes into the GitHub Environment secret `STAGEDIRECTOR_SSH_KEY` and is
   deleted from ovh1. Jobs get it only through the environment lock (default branch only;

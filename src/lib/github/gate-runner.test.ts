@@ -10,14 +10,25 @@ function fakeGh() {
 }
 
 describe("gate runner setting", () => {
-  it("sends gate_runner only when the project sets it", async () => {
+  it("sends self-hosted unless the project opts in to github", async () => {
     const a = fakeGh();
     await startRun(a.gh, "acme/site", "main", { stage: "staging", commit: "a".repeat(40), action: "deploy", requestedBy: "owner" });
-    expect((a.calls[0] as { inputs: Record<string, string> }).inputs).not.toHaveProperty("gate_runner");
+    expect((a.calls[0] as { inputs: Record<string, string> }).inputs.gate_runner).toBe("self-hosted");
 
     const b = fakeGh();
-    await startRun(b.gh, "acme/site", "main", { stage: "staging", commit: "a".repeat(40), action: "deploy", requestedBy: "owner", gateRunner: "self-hosted" });
-    expect((b.calls[0] as { inputs: Record<string, string> }).inputs.gate_runner).toBe("self-hosted");
+    await startRun(b.gh, "acme/site", "main", { stage: "staging", commit: "a".repeat(40), action: "deploy", requestedBy: "owner", gateRunner: "github" });
+    expect((b.calls[0] as { inputs: Record<string, string> }).inputs.gate_runner).toBe("github");
+  });
+
+  it("starts an older workflow without gate_runner when it refuses the input", async () => {
+    const calls: Record<string, string>[] = [];
+    const gh = { rest: { actions: { createWorkflowDispatch: async (a: { inputs: Record<string, string> }) => {
+      calls.push(a.inputs);
+      if ("gate_runner" in a.inputs) throw Object.assign(new Error('Unexpected inputs provided: ["gate_runner"]'), { status: 422 });
+    } } } };
+    await startRun(gh as never, "acme/site", "main", { stage: "staging", commit: "a".repeat(40), action: "deploy", requestedBy: "owner" });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).not.toHaveProperty("gate_runner");
   });
 
   it("accepts github or self-hosted only", () => {
