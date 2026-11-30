@@ -22,7 +22,7 @@ What runs behind the buttons. For how to set it up, see [SETUP.md](SETUP.md).
 Dashboard button ──► workflow_dispatch (person's token for live)
                        │
                        ▼
-   "Check rules" job (GitHub-hosted): branch, inputs, who, pins,
+   "Check rules" job (own runner, sd-gate): branch, inputs, who, pins,
    approval record, strict order  ──refused──► run summary says why
                        │ ok
                        ▼
@@ -36,6 +36,17 @@ Dashboard button ──► workflow_dispatch (person's token for live)
 
 The dashboard never talks to a website host. It starts runs and reads records.
 The contract a project's deploy script must meet is in [engine/contract.md](../engine/contract.md).
+
+
+Both jobs run on the owner's own self-hosted runners by default ("Check rules" on a runner
+labelled `sd-gate`, the deploy job on the stage's `runner:` label). GitHub-hosted machines are
+used only when a project opts in with `gateRunner: github` or `runner: github`. The dashboard
+reads each repo's runners (GET /repos/{owner}/{repo}/actions/runners, needs Administration: read)
+and warns when a needed label has no online runner.
+
+A GitHub App identity can span accounts: `GITHUB_APP_INSTALLATIONS="owner=id owner=id"`, or the
+dashboard asks GitHub for each owner's installation (GET /users/{owner}/installation, signed as
+the App) and falls back to `GITHUB_APP_INSTALLATION_ID`.
 
 ## Parts
 

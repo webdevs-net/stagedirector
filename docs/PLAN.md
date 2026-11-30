@@ -6,7 +6,7 @@
   (deploy job limit, 5–360, default 45), and `StageStatus.version?: string | null` (the `v*` tag on the stage's
   commit, filled for `type: app` from the repo's tags). App projects build their first deployable stage from a chosen
   release tag: `startRun(..., commit?)` and the `BuildFromTag` picker; the tag list is `releaseCandidates()`.
-- `ProjectConfig.gateRunner?: "github" | "self-hosted"` (engine): where the workflow's "Check rules" job runs; passed as the `gate_runner` dispatch input.
+- `ProjectConfig.gateRunner?: "github" | "self-hosted"` (engine): where the workflow's "Check rules" job runs; passed as the `gate_runner` dispatch input. Left out = self-hosted (2026-11-30, local-first; comment-only change in types.ts).
 - 2026-11-18 — `ActivityEvent.runId?: number` added (data layer). Set on events that come from a
   workflow run and on "stop" events, so the UI can link to a run's log and stop a specific run.
 - 2026-11-18 — `ProjectConfig.checks?: CheckConfig[]` and `CheckResult` added (checks before and after,

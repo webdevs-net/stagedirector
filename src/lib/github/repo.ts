@@ -422,10 +422,22 @@ export async function startRun(
   branch: string,
   inputs: { stage: string; commit: string; action: RunAction; requestedBy: string; gateRunner?: "github" | "self-hosted" },
 ): Promise<void> {
-  const sent: Record<string, string> = { stage: inputs.stage, commit: inputs.commit, action: inputs.action, requested_by: inputs.requestedBy };
-  // Only sent when set, so workflows copied before gate_runner existed keep working.
-  if (inputs.gateRunner) sent.gate_runner = inputs.gateRunner;
-  await gh.rest.actions.createWorkflowDispatch({ ...splitRepo(repo), workflow_id: WORKFLOW_FILE, ref: branch, inputs: sent });
+  const base: Record<string, string> = { stage: inputs.stage, commit: inputs.commit, action: inputs.action, requested_by: inputs.requestedBy };
+  // Local first: "Check rules" runs on the project's own runner (sd-gate) unless the project
+  // opts in to GitHub's machines with gateRunner: github.
+  const sent = { ...base, gate_runner: inputs.gateRunner ?? "self-hosted" };
+  try {
+    await gh.rest.actions.createWorkflowDispatch({ ...splitRepo(repo), workflow_id: WORKFLOW_FILE, ref: branch, inputs: sent });
+  } catch (e) {
+    // A workflow copied before gate_runner existed refuses the unknown input: start it without.
+    if (!/unexpected inputs?.*gate_runner/i.test(errorText(e))) throw e;
+    await gh.rest.actions.createWorkflowDispatch({ ...splitRepo(repo), workflow_id: WORKFLOW_FILE, ref: branch, inputs: base });
+  }
+}
+
+function errorText(e: unknown): string {
+  const x = e as { status?: number; message?: string; response?: { data?: { message?: string } } };
+  return x?.status === 422 ? `${x.message ?? ""} ${x.response?.data?.message ?? ""}` : "";
 }
 
 export async function cancelRun(gh: Octokit, repo: string, runId: number): Promise<void> {

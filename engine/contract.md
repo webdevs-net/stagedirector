@@ -37,11 +37,16 @@ Placeholders in `stagedirector.yml` commands: `{backup}`, `{commit}`, `{stage}`.
 
 ## Where the job runs
 
-`runner: <label>` in `stagedirector.yml` = self-hosted runner with that label.
-`runner: github` = GitHub-hosted `ubuntu-latest`; if the environment has
+Local first: every job runs on the owner's own self-hosted runners unless the project opts in to
+GitHub's machines.
+
+`runner: <label>` in `stagedirector.yml` = self-hosted runner with that label (the normal path).
+`runner: github` = opt in to GitHub-hosted `ubuntu-latest`; if the environment has
 `TS_OAUTH_CLIENT_ID`/`TS_OAUTH_SECRET` the job joins the tailnet first, and the variable
 `STAGEDIRECTOR_KNOWN_HOSTS` pins host keys. Used with `kits/ssh-compose` (forced-command SSH).
-The rules check runs GitHub-hosted unless `gateRunner: self-hosted` (a runner labelled `sd-gate`).
+The rules check runs on a runner labelled `sd-gate` unless `gateRunner: github` (GitHub-hosted).
+Left out means self-hosted. The dashboard always sends `gate_runner`; a workflow copied before that
+input existed is started without it (and its own old default applies until the project copies the new one).
 
 `host: none` in `stagedirector.yml`: the commands reach no host (an app published as a GitHub
 Release, a package registry). The workflow then skips Tailscale, known hosts and the SSH key, so the

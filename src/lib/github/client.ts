@@ -38,8 +38,8 @@ function throughGateway(gh: Octokit): Octokit {
 
 /**
  * Server-side Octokit for the dashboard's own GitHub identity.
- * Prefers a GitHub App (GITHUB_APP_ID + GITHUB_APP_PRIVATE_KEY + GITHUB_APP_INSTALLATION_ID),
- * then STAGEDIRECTOR_GITHUB_TOKEN (a token used only by the dashboard, so its hourly
+ * Prefers a GitHub App (GITHUB_APP_ID + GITHUB_APP_PRIVATE_KEY + an installation: see
+ * installationFor), then STAGEDIRECTOR_GITHUB_TOKEN (a token used only by the dashboard, so its hourly
  * limit is not shared with the gh CLI and other tools), then GITHUB_TOKEN. Returns null when neither is set, so callers can
  * fall back to sample data.
  */
@@ -50,17 +50,86 @@ let cached: Octokit | null | undefined;
 // printed; real failures still throw and are reported where they are caught.
 const log = { debug: () => {}, info: () => {}, warn: console.warn, error: () => {} };
 
+/**
+ * GITHUB_APP_INSTALLATIONS: one App installation per account, "owner=id" pairs separated by
+ * spaces or commas (e.g. "netdevs-net=111 webdevs-net=222"), so STAGEDIRECTOR_REPOS can span
+ * accounts. Pure.
+ */
+export function parseInstallations(text: string | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const part of (text ?? "").split(/[\s,]+/)) {
+    const m = /^([\w.-]+)=(\d+)$/.exec(part.trim());
+    if (m) out.set(m[1].toLowerCase(), Number(m[2]));
+  }
+  return out;
+}
+
+function appConfigured(e: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(e.GITHUB_APP_ID && e.GITHUB_APP_PRIVATE_KEY && (e.GITHUB_APP_INSTALLATION_ID || parseInstallations(e.GITHUB_APP_INSTALLATIONS).size));
+}
+
 export function githubConfigured(): boolean {
   const e = process.env;
-  return Boolean((e.GITHUB_APP_ID && e.GITHUB_APP_PRIVATE_KEY && e.GITHUB_APP_INSTALLATION_ID) || e.STAGEDIRECTOR_GITHUB_TOKEN || e.GITHUB_TOKEN);
+  return Boolean(appConfigured(e) || e.STAGEDIRECTOR_GITHUB_TOKEN || e.GITHUB_TOKEN);
 }
 
 /** Which identity the dashboard uses, for /usage. */
 export function githubIdentity(): "app" | "own-token" | "shared-token" | "none" {
   const e = process.env;
-  if (e.GITHUB_APP_ID && e.GITHUB_APP_PRIVATE_KEY && e.GITHUB_APP_INSTALLATION_ID) return "app";
+  if (appConfigured(e)) return "app";
   if (e.STAGEDIRECTOR_GITHUB_TOKEN) return "own-token";
   return e.GITHUB_TOKEN ? "shared-token" : "none";
+}
+
+/** The account a request is about: its owner/org parameter, or /repos/<owner>/ in its URL. Pure. */
+export function requestOwner(options: { url?: string; owner?: unknown; org?: unknown }): string | null {
+  if (typeof options.owner === "string" && options.owner) return options.owner.toLowerCase();
+  if (typeof options.org === "string" && options.org) return options.org.toLowerCase();
+  const m = /\/(?:repos|orgs)\/([\w.-]+)(?:\/|$|\?)/.exec(options.url ?? "");
+  return m && !m[1].startsWith("{") ? m[1].toLowerCase() : null;
+}
+
+function appOctokit(e: NodeJS.ProcessEnv, baseUrl: string | undefined): Octokit {
+  // Installation-token and lookup requests go through the pool too, counted as "app sign-in".
+  const authRequest = new Octokit({ baseUrl, request: { fetch: pool.fetchAs("app-auth") } }).request;
+  const auth = createAppAuth({ appId: e.GITHUB_APP_ID!, privateKey: e.GITHUB_APP_PRIVATE_KEY!.replace(/\\n/g, "\n"), request: authRequest });
+  const fixed = parseInstallations(e.GITHUB_APP_INSTALLATIONS);
+  const fallback = e.GITHUB_APP_INSTALLATION_ID ? Number(e.GITHUB_APP_INSTALLATION_ID) : [...fixed.values()][0];
+  const found = new Map<string, Promise<number>>();
+
+  // The installation for an account: GITHUB_APP_INSTALLATIONS, else asked of GitHub once
+  // (GET /users/{owner}/installation, signed as the App), else GITHUB_APP_INSTALLATION_ID.
+  const installationFor = (owner: string | null): Promise<number> => {
+    if (!owner) return Promise.resolve(fallback);
+    const known = fixed.get(owner);
+    if (known) return Promise.resolve(known);
+    let p = found.get(owner);
+    if (!p) {
+      p = (async () => {
+        try {
+          const { token } = await auth({ type: "app" });
+          const { data } = await authRequest("GET /users/{username}/installation", { username: owner, headers: { authorization: `bearer ${token}` } });
+          return (data as { id: number }).id;
+        } catch {
+          return fallback;
+        }
+      })();
+      found.set(owner, p);
+    }
+    return p;
+  };
+
+  const gh = new Octokit({ baseUrl, log, request: { fetch: pool.fetchAs("app") } });
+  gh.hook.before("request", async (options) => {
+    const o = options as unknown as { url?: string; owner?: unknown; org?: unknown; headers: Record<string, string> };
+    if (/^\/app(\/|$)/.test(o.url ?? "")) {
+      o.headers.authorization = `bearer ${(await auth({ type: "app" })).token}`;
+      return;
+    }
+    const { token } = await auth({ type: "installation", installationId: await installationFor(requestOwner(o)) });
+    o.headers.authorization = `token ${token}`;
+  });
+  return gh;
 }
 
 export function getOctokit(): Octokit | null {
@@ -68,20 +137,8 @@ export function getOctokit(): Octokit | null {
   const e = process.env;
   // GITHUB_API_URL: GitHub Enterprise, or the fake GitHub used by the tests (src/lib/github/testing/fake-github.ts).
   const baseUrl = e.GITHUB_API_URL || undefined;
-  if (e.GITHUB_APP_ID && e.GITHUB_APP_PRIVATE_KEY && e.GITHUB_APP_INSTALLATION_ID) {
-    cached = throughGateway(new Octokit({
-      baseUrl,
-      log,
-      request: { fetch: pool.fetchAs("app") },
-      authStrategy: createAppAuth,
-      auth: {
-        // Installation-token requests go through the pool too, counted as "app sign-in".
-        request: new Octokit({ baseUrl, request: { fetch: pool.fetchAs("app-auth") } }).request,
-        appId: e.GITHUB_APP_ID,
-        privateKey: e.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, "\n"),
-        installationId: Number(e.GITHUB_APP_INSTALLATION_ID),
-      },
-    }));
+  if (appConfigured(e)) {
+    cached = throughGateway(appOctokit(e, baseUrl));
   } else if (e.STAGEDIRECTOR_GITHUB_TOKEN || e.GITHUB_TOKEN) {
     cached = throughGateway(new Octokit({ log, auth: e.STAGEDIRECTOR_GITHUB_TOKEN || e.GITHUB_TOKEN, baseUrl, request: { fetch: pool.fetchAs("token") } }));
   } else {
@@ -94,7 +151,8 @@ let identity: Promise<string> | undefined;
 /** Login GitHub shows as creator of things this dashboard writes (e.g. "stage-director[bot]"). */
 export function selfLogin(gh: Octokit): Promise<string> {
   identity ??= (async () => {
-    if (process.env.GITHUB_APP_ID) {
+    // Follows githubIdentity(): GITHUB_APP_ID alone (no key) means the dashboard runs on a token.
+    if (githubIdentity() === "app") {
       const { data } = await gh.rest.apps.getAuthenticated();
       return `${data?.slug}[bot]`;
     }
@@ -132,6 +190,5 @@ export function personOctokit(token: string): Octokit {
 
 /** True when the dashboard's own identity is a GitHub App (a bot), not a person's token. */
 export function dashboardIsApp(): boolean {
-  const e = process.env;
-  return Boolean(e.GITHUB_APP_ID && e.GITHUB_APP_PRIVATE_KEY && e.GITHUB_APP_INSTALLATION_ID);
+  return githubIdentity() === "app";
 }

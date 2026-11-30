@@ -62,7 +62,7 @@ on:
         required: true
         type: string
       gate_runner:
-        description: Where "Check rules" runs. self-hosted = a runner labelled sd-gate; anything else = GitHub-hosted
+        description: Where "Check rules" runs. github = GitHub-hosted (opt-in); anything else = your own runner labelled sd-gate
         required: false
         type: string
 
@@ -84,11 +84,11 @@ concurrency:
 jobs:
   gate:
     name: Check rules
-    # GitHub-hosted by default (needs no host access). gateRunner: self-hosted in stagedirector.yml
-    # (passed by the dashboard), or repo variable STAGEDIRECTOR_GATE_RUNNER=self-hosted for pushes,
-    # runs it on a runner labelled sd-gate instead, which uses no GitHub-hosted minutes. The label is
-    # fixed here, so a caller cannot send this job to a stage's deploy runner.
-    runs-on: ${{ (inputs.gate_runner || vars.STAGEDIRECTOR_GATE_RUNNER) == 'self-hosted' && fromJSON('["self-hosted","sd-gate"]') || 'ubuntu-latest' }}
+    # Local by default: a self-hosted runner labelled sd-gate (uses no GitHub-hosted minutes).
+    # GitHub's machines only when asked: gateRunner: github in stagedirector.yml (passed by the
+    # dashboard), or repo variable STAGEDIRECTOR_GATE_RUNNER=github for pushes. The label is fixed
+    # here, so a caller cannot send this job to a stage's deploy runner.
+    runs-on: ${{ (inputs.gate_runner || vars.STAGEDIRECTOR_GATE_RUNNER) == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted","sd-gate"]') }}
     timeout-minutes: 10
     outputs:
       go: ${{ steps.gate.outputs.go }}
@@ -177,7 +177,7 @@ jobs:
             clear-cache) [ -n "$(jq -r '.tools.clearCache // empty' "$CFG")" ] || fail "No tools.clearCache command." ;;
             snapshot) [ -n "$(jq -r '.tools.snapshot // empty' "$CFG")" ] || fail "No tools.snapshot command (backup) in stagedirector.yml." ;;
           esac
-          case "$ACTION" in deploy|rollback|clear-cache|snapshot) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label." ;; esac
+          case "$ACTION" in deploy|rollback|clear-cache|snapshot) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label: the label of one of your own runners (or github to opt in to GitHub's machines)." ;; esac
 
           # ---- who may act -------------------------------------------------------------
           codeowners() { # logins on the last "*" line of CODEOWNERS on the default branch; teams expanded
@@ -294,8 +294,8 @@ jobs:
           out commit "$COMMIT"
           out action "$ACTION"
           out runner "$RUNNER"
-          # runner: github = GitHub-hosted job (reaches the host over Tailscale + SSH);
-          # any other label = self-hosted runner with that label.
+          # Any label = your own self-hosted runner with that label (the normal path).
+          # runner: github = opt-in GitHub-hosted job (reaches the host over Tailscale + SSH).
           if [ "$RUNNER" = github ]; then out runs_on '"ubuntu-latest"'; else out runs_on "$(jq -cn --arg l "$RUNNER" '["self-hosted", $l]')"; fi
           out environment "stagedirector-$STAGE"
           out gated "$GATED"
