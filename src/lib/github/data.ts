@@ -5,7 +5,7 @@ import { decide, getRole, approvalValid, type StageAction } from "@/lib/auth";
 import { mayAnswer, openRequestsOf } from "@/lib/auth/permissions";
 import { configuredRepos, dashboardIsApp, getOctokit, personOctokit, selfLogin, splitRepo } from "./client";
 import * as authMod from "@/lib/auth/auth";
-import { changesBetween, defaultBranchHead, readConfig, recentRuns, releaseCandidates, resolveRunStage, runFailureReason, startRunRefusal, roleSource, stageStatuses, pinRefExists, startRun, cancelRun, runLog, type RunAction } from "./repo";
+import { changesBetween, defaultBranchHead, landedSince, readConfig, recentRuns, releaseCandidates, resolveRunStage, runFailureReason, startRunRefusal, roleSource, stageStatuses, pinRefExists, startRun, cancelRun, runLog, type RunAction } from "./repo";
 import { DeploymentStore, MemoryStore, type EventStore } from "./store";
 import { sampleActivity, sampleProjects } from "./sample";
 import { invalidate, swr } from "./swr";
@@ -207,7 +207,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   const store = storeFor(gh);
   const person = actor.startsWith("claude:") ? actor.slice(7) : actor;
   const role = await getRoleFor(input.repo, person);
-  const approval: Approval | null = await store.latestApproval(input.repo, input.stageId);
+  const approval: Approval | null = await approvalFor(gh, store, input.repo, input.stageId);
 
   // "Update staging" sends no commit: take what is on the stage before (or the branch head when that is local).
   if (input.action === "deploy" && !input.commit) {
@@ -368,6 +368,17 @@ async function answerRequestFresh(actor: string, repo: string, requestId: string
   return performAction(actor, { repo, stageId: req.stageId, action: req.wants, commit: req.commit, answers: req.id, note: `asked by ${req.actor}` });
 }
 
+/**
+ * The newest approval for a stage, unless it is used up: the approved commit has landed on the
+ * stage since. A release that was refused or failed leaves it in place, like the engine's gate
+ * (which checks the commit status, still there).
+ */
+async function approvalFor(gh: Octokit | null, store: EventStore, repo: string, stageId: string): Promise<Approval | null> {
+  const a = await store.latestApproval(repo, stageId);
+  if (!a || !gh) return a;
+  return (await landedSince(gh, repo, stageId, a.commit, a.at)) ? null : a;
+}
+
 /** The valid approval for putting what is on the stage before onto the last stage, if any. */
 export async function currentApproval(repo: string, opts: { cached?: boolean; waitMs?: number } = {}): Promise<Approval | null> {
   if (opts.cached) return swr(`approval:${repo}`, FRESH_MS, () => currentApproval(repo), opts.waitMs);
@@ -375,6 +386,7 @@ export async function currentApproval(repo: string, opts: { cached?: boolean; wa
   if (!project || project.stages.length < 2) return null;
   const last = project.stages[project.stages.length - 1];
   const prev = project.stages[project.stages.length - 2];
-  const a = await storeFor(getOctokit()).latestApproval(repo, last.stageId);
+  const gh = getOctokit();
+  const a = await approvalFor(gh, storeFor(gh), repo, last.stageId);
   return approvalValid(a, last.stageId, prev.commit ?? undefined, prev.commit) ? a : null;
 }

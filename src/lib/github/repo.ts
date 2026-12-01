@@ -111,6 +111,23 @@ async function latestSuccessfulDeployment(gh: Octokit, repo: string, stageId: st
   return null;
 }
 
+/**
+ * Did `commit` land on the stage at or after `since`? True when a deployment of it in the stage's
+ * environment, made since then, ended in success (or success later undone: "inactive"). A refused
+ * or failed release ends in failure/error and does not count. Used to tell whether an approval is
+ * used up.
+ */
+export async function landedSince(gh: Octokit, repo: string, stageId: string, commit: string, since: string): Promise<boolean> {
+  const from = Math.floor(Date.parse(since) / 1000) * 1000; // GitHub times have whole seconds
+  const { data } = await gh.rest.repos.listDeployments({ ...splitRepo(repo), environment: stageId, sha: commit, per_page: 10 });
+  for (const d of data) {
+    if (d.sha !== commit || Date.parse(d.created_at) < from) continue;
+    const { data: statuses } = await gh.rest.repos.listDeploymentStatuses({ ...splitRepo(repo), deployment_id: d.id, per_page: 1 });
+    if (statuses[0]?.state === "success" || statuses[0]?.state === "inactive") return true;
+  }
+  return false;
+}
+
 /** GitHub environment for outside-deploy records. Never equal to a stage id, so the live gate ignores it. */
 export const observedEnvironment = (stageId: string) => `observed-${stageId}`;
 
