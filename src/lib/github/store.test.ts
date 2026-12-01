@@ -5,11 +5,14 @@ import { parseRunTitle, runState } from "./repo";
 const A = "a".repeat(40);
 
 describe("MemoryStore", () => {
-  it("keeps the latest approval until a push uses it", async () => {
+  it("keeps the latest approval until a push that landed uses it", async () => {
     const s = new MemoryStore();
     await s.append("o/r", { at: "1", actor: "ryan", action: "approve", stageId: "live", commit: A }, { commit: A, stageId: "live", by: "ryan", at: "1" });
     expect((await s.latestApproval("o/r", "live"))?.commit).toBe(A);
+    // Pressing Release records "queued"; that alone (it may be refused) keeps the approval.
     await s.append("o/r", { at: "2", actor: "ryan", action: "push", stageId: "live", commit: A, result: "queued" });
+    expect((await s.latestApproval("o/r", "live"))?.commit).toBe(A);
+    await s.append("o/r", { at: "3", actor: "ryan", action: "push", stageId: "live", commit: A, result: "passed" });
     expect(await s.latestApproval("o/r", "live")).toBeNull();
   });
   it("a request is never an approval", async () => {
