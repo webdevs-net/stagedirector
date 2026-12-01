@@ -12,31 +12,42 @@ export function RunDetails({ repo, stageId, stageName, demo, checkable }: { repo
   const { runs } = useRuns();
   const r = [...runs].reverse().find((x) => x.repo === repo && (!stageId || x.stageId === stageId));
   const steps = r?.steps ?? RUN_STEPS;
-  const current = r ? (r.state === "running" ? r.step : steps.length) : 2;
+  // A refused run stops at its step (the check that refused): nothing after it is ticked.
+  const current = r ? (r.state === "running" || r.state === "refused" ? r.step : steps.length) : 2;
   const pct = r?.progress ?? 60;
   const running = !r || r.state === "running";
-  const finished = !!r && r.state !== "running" && r.state !== "stopped" && r.kind !== "clear-cache" && r.kind !== "snapshot" && r.kind !== "copy-live";
+  // Refused: Stage Director stopped while checking, before it changed anything (src/lib/refusal.ts).
+  const refused = r?.state === "refused";
+  // Checks after the update only for a run that really changed the stage.
+  const finished = !!r && (r.state === "passed" || r.state === "failed") && r.kind !== "clear-cache" && r.kind !== "snapshot" && r.kind !== "copy-live";
   return (
     <>
     <section className="flex flex-col items-center gap-4 rounded-xl bg-card p-6 text-center border border-line sm:p-9">
-      <div className={`flex h-[88px] w-[88px] items-center justify-center rounded-full ${r?.state === "failed" ? "bg-red-soft text-red-fg" : running ? "bg-blue-soft text-blue-fg" : "bg-teal-soft text-teal-fg"}`}>
-        <Icon name={running ? "refresh" : r?.state === "failed" ? "alert" : "check"} size={40} className={running ? "run-spin" : ""} />
+      <div className={`flex h-[88px] w-[88px] items-center justify-center rounded-full ${r?.state === "failed" ? "bg-red-soft text-red-fg" : refused ? "bg-amber-soft text-amber-fg" : running ? "bg-blue-soft text-blue-fg" : "bg-teal-soft text-teal-fg"}`}>
+        <Icon name={running ? "refresh" : r?.state === "failed" || refused ? "alert" : "check"} size={40} className={running ? "run-spin" : ""} />
       </div>
       <h1 className="text-3xl font-semibold">{r ? runTitle(r) : `Updating ${stageName.toLowerCase()}…`}</h1>
       {r?.waitingForRunner && <p role="status" className="rounded-lg bg-amber-soft px-4 py-3 text-[17px] font-medium">{waitingText(r.waitingForRunner, r.startedAt)}. It starts by itself once the runner is back, or press Stop.</p>}
       {!r && <p className="text-sm font-medium text-muted">{demo ? "(Sample run — press Update on the project page to start a real one.)" : "(Nothing is running on this stage right now.)"}</p>}
-      <p className="text-[17px] text-muted">{demo ? "About 20 seconds." : "Usually a minute or two."} You can leave this page; the little window at the bottom keeps you posted.</p>
-      <div role="progressbar" aria-label="Progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-3.5 w-full overflow-hidden rounded-full bg-track">
+      {refused && r && (
+        <div className="flex w-full flex-col gap-1.5 rounded-lg bg-amber-soft px-4 py-3 text-left text-[17px]">
+          {r.refusedReason && <p className="font-medium">{r.refusedReason}</p>}
+          <p className="text-soft">Nothing on {r.stageName.toLowerCase()} was copied or changed. The technical log below has the details.</p>
+        </div>
+      )}
+      {running && <p className="text-[17px] text-muted">{demo ? "About 20 seconds." : "Usually a minute or two."} You can leave this page; the little window at the bottom keeps you posted.</p>}
+      {(running || r?.state === "passed") && <div role="progressbar" aria-label="Progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-3.5 w-full overflow-hidden rounded-full bg-track">
         <div className="h-full rounded-full bg-blue transition-[width] duration-700" style={{ width: `${pct}%` }} />
-      </div>
+      </div>}
       <ol aria-live="polite" className="flex w-full flex-col gap-2.5 text-left text-[17px]">
         {steps.map((s, i) => (
           <li key={s} aria-current={i === current ? "step" : undefined} className={`flex items-center gap-3 ${i === current ? "font-semibold" : ""} ${i > current ? "text-muted" : ""}`}>
             {i < current && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-teal-soft text-teal-ink"><Icon name="check" size={16} /></span>}
-            {i === current && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-blue"><span className="run-dot h-2.5 w-2.5 rounded-full bg-card" /></span>}
+            {i === current && refused && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-amber-soft text-amber-fg"><Icon name="alert" size={16} /></span>}
+            {i === current && !refused && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-blue"><span className="run-dot h-2.5 w-2.5 rounded-full bg-card" /></span>}
             {i > current && <span className="h-[30px] w-[30px] rounded-full border border-line" />}
             {s}
-            <span className="sr-only">{i < current ? "(done)" : i === current ? "(in progress)" : "(waiting)"}</span>
+            <span className="sr-only">{i < current ? "(done)" : i === current ? (refused ? "(stopped here)" : "(in progress)") : refused ? "(not done)" : "(waiting)"}</span>
           </li>
         ))}
       </ol>

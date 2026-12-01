@@ -154,8 +154,11 @@ export class FakeGitHub {
     run.log.push(`step ${next ? next.s.name : "(none)"}`);
   }
 
-  /** Ends a run and applies what the real workflow would have done. */
-  finish(repo: string, runId: number, conclusion: "success" | "failure" = "success") {
+  /**
+   * Ends a run and applies what the real workflow would have done. `refuse` makes a deploy's own
+   * command refuse (exit 2) with that reason, before it changes anything, like scripts/deploy.sh.
+   */
+  finish(repo: string, runId: number, conclusion: "success" | "failure" = "success", refuse?: string) {
     const r = this.repo(repo);
     const run = this.run(repo, runId);
     const { stage, commit, action, requested_by } = run.inputs;
@@ -163,11 +166,16 @@ export class FakeGitHub {
     let result = conclusion;
     if (pinned && action !== "pin" && action !== "unpin" && action !== "clear-cache") {
       result = "failure";
-      run.log.push(`### Refused\nStage '${stage}' is pinned. Unpin it first.`);
+      run.log.push(`##[error]Stage '${stage}' is pinned. Unpin it first.`);
     } else if (action === "deploy" && stage === "live" && !r.statuses.some((x) => x.sha === commit && x.context === "stagedirector/approval/live" && x.state === "success")) {
       // Like the engine's live gate: the approval must be a commit status on that exact commit.
       result = "failure";
-      run.log.push(`### Refused\nCommit ${commit.slice(0, 7)} has no approval for live.`);
+      run.log.push(`##[error]Commit ${commit.slice(0, 7)} has no approval for live.`);
+    } else if (refuse && action === "deploy") {
+      result = "failure";
+      run.log.push(`ERROR: ${refuse}`, `Deploy command refused (exit 2). Nothing on ${stage} changed.`, "##[error]Process completed with exit code 1.");
+      const step = run.jobs.flatMap((j) => j.steps).find((x) => /^Run deploy/.test(x.name));
+      if (step) Object.assign(step, { status: "completed", conclusion: "failure" });
     } else if (result === "success") {
       if (action === "deploy") this.recordDeploy(r, stage, commit, requested_by, `backup-${this.id()}`);
       if (action === "pin") r.refs[`stagedirector/pins/${stage}`] = commit;
@@ -241,7 +249,7 @@ export class FakeGitHub {
     }
     if (m === "POST" && path === "/_fake/finish") {
       const run = this.latestRun(q("repo")!);
-      if (run) this.finish(q("repo")!, run.id, (q("conclusion") as "success" | "failure") ?? "success");
+      if (run) this.finish(q("repo")!, run.id, (q("conclusion") as "success" | "failure") ?? "success", q("refuse") ?? undefined);
       return this.send(res, 200, run ?? {});
     }
     if (m === "GET" && path === "/_fake/latest") return this.send(res, 200, this.latestRun(q("repo")!) ?? {});

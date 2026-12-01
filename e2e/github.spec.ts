@@ -92,6 +92,37 @@ test("approve on review, then put live", async ({ page, request }) => {
   expect(run.inputs).toMatchObject({ commit: "04".repeat(20), requested_by: "owner" });
 });
 
+test("a put-live the deploy command refuses says nothing changed, not 'undone'", async ({ page, request }) => {
+  const reason = "LIVE has server edits that are not in git (see above). Stage Director will not overwrite them; put those edits in git first.";
+  await page.goto(`${P}/review`);
+  await page.getByRole("button", { name: "Looks good, approve" }).click();
+  await page.getByRole("button", { name: "Yes, put it live" }).click();
+  await dispatched(request, "deploy", "live");
+  await ctl(request, "step", "&n=9");
+  await ctl(request, "finish", `&conclusion=failure&refuse=${encodeURIComponent(reason)}`);
+
+  const win = page.getByRole("complementary", { name: "Runs in progress" });
+  await expect(win.getByText("Not put live: Stage Director stopped before changing anything")).toBeVisible({ timeout: 20_000 });
+  await expect(win.getByText(/put those edits in git first\. Nothing on live site changed\./)).toBeVisible();
+  await expect(win.getByText(/undone/)).toHaveCount(0);
+
+  await page.goto(`${P}/updating?stage=live`);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1, name: "Not put live: Stage Director stopped before changing anything" })).toBeVisible();
+  await expect(main.getByText(reason, { exact: true })).toBeVisible();
+  await expect(main.getByText(/Usually a minute or two/)).toHaveCount(0);
+  await expect(main.getByRole("progressbar")).toHaveCount(0);
+  await expect(main.getByText("(done)")).toHaveCount(0);
+  await expect(main.getByText("(stopped here)")).toHaveCount(1);
+  await expect(main.getByText(/Checks after the update|Everything checked out/)).toHaveCount(0);
+
+  await expect(async () => {
+    await page.goto(`${P}/history`);
+    await expect(page.getByText("Live site update refused")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(page.getByText(/undone|update failed/)).toHaveCount(0);
+});
+
 test("Claude's API request shows up and a person OKs it", async ({ page, request }) => {
   const r = await request.post("/api/projects/acme/site/actions", {
     headers: { "x-stagedirector-agent": "claude", origin: "http://localhost:53122" },

@@ -8,6 +8,7 @@ import { localRuns } from "./runprogress";
 import { GatewayBusy } from "./gateway";
 import { waitingForRunner } from "./runners";
 import { readConfig, recentRuns, resolveRunStage, runLog, type RunInfo } from "./repo";
+import { refusalFromLog, type Refusal } from "@/lib/refusal";
 
 // Live run progress from GitHub Actions. The browser polls every second while
 // something runs; answers are cached for a few seconds per repo so GitHub's
@@ -62,7 +63,7 @@ async function jobsOf(gh: Octokit, repo: string, runId: number): Promise<GhJob[]
   }));
 }
 
-export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, jobs: GhJob[] | null, finishedAt: number | null): ActiveRun | null {
+export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, jobs: GhJob[] | null, finishedAt: number | null, refusal: Refusal | null = null): ActiveRun | null {
   const stageId = resolveRunStage(config, r.stageId);
   const stage = config.stages.find((s) => s.id === stageId);
   if (!stage) return null;
@@ -71,7 +72,9 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
   const steps = kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : undefined;
   const p = mapProgress(jobs ?? [], steps);
   const running = r.state === "running" || r.state === "queued";
-  const state: ActiveRun["state"] = running ? "running" : r.state === "passed" ? "passed" : r.state === "stopped" ? "stopped" : "failed";
+  // A failed run that was refused before it changed anything is not a failure to undo (src/lib/refusal.ts).
+  const refused = !running && r.state === "failed" && !!refusal;
+  const state: ActiveRun["state"] = running ? "running" : r.state === "passed" ? "passed" : r.state === "stopped" ? "stopped" : refused ? "refused" : "failed";
   return {
     id: `gh-${r.id}`,
     repo,
@@ -81,10 +84,12 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
     stageUrl: stage.url,
     kind,
     startedAt: Date.parse(r.startedAt),
-    step: running ? Math.min(p.step, p.steps.length - 1) : p.steps.length - 1,
+    // Refused: it stopped while checking, so no later step is shown as done.
+    step: running ? Math.min(p.step, p.steps.length - 1) : refused ? 0 : p.steps.length - 1,
     steps: p.steps,
-    progress: running ? p.progress : 100,
+    progress: running ? p.progress : refused ? 0 : 100,
     state,
+    ...(refused ? { refusedReason: refusal!.reason } : {}),
     finishedAt: running ? null : finishedAt ?? Date.now(),
     runId: r.id,
     url: r.url,
@@ -106,7 +111,7 @@ async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
       const running = r.state === "running";
       const finishedAt = running ? null : Date.parse(r.updatedAt ?? r.startedAt);
       if (!running && Date.now() - (finishedAt ?? 0) > KEEP_FINISHED) continue;
-      const a = toActiveRun(r, config, repo, null, finishedAt);
+      const a = toActiveRun(r, config, repo, null, finishedAt, r.state === "failed" ? await refusalOfRun(repo, r.id) : null);
       if (!a) continue;
       if (running) {
         a.step = Math.min(r.step, a.steps.length - 1);
@@ -130,7 +135,7 @@ async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
     const finishedAt = running ? null : Date.parse(r.updatedAt ?? r.startedAt);
     if (!running && Date.now() - (finishedAt ?? 0) > KEEP_FINISHED) continue;
     const jobs = running ? await jobsOf(gh, repo, r.id).catch(() => null) : null;
-    const a = toActiveRun(r, config, repo, jobs, finishedAt);
+    const a = toActiveRun(r, config, repo, jobs, finishedAt, r.state === "failed" ? await refusalOfRun(repo, r.id) : null);
     if (a) out.push(a);
   }
   runCache.set(repo, { at: Date.now(), runs: out });
@@ -197,6 +202,20 @@ export async function latestRunFor(repo: string, stageId: string): Promise<RunIn
     return [];
   });
   return recent.find((r) => r.stageId === stageId && r.action !== "pin" && r.action !== "unpin") ?? null;
+}
+
+/**
+ * Whether a failed run was refused before it changed anything, read from its log once
+ * (finished runs never change). A log that could not be read is not remembered, so it is asked again.
+ */
+const refusalMemo = new Map<number, Refusal | null>();
+export async function refusalOfRun(repo: string, runId: number): Promise<Refusal | null> {
+  if (refusalMemo.has(runId)) return refusalMemo.get(runId)!;
+  const lines = await runLogLines(repo, runId, 400).catch(() => null);
+  if (!lines?.length) return null;
+  const r = refusalFromLog(lines);
+  refusalMemo.set(runId, r);
+  return r;
 }
 
 /** Last `max` lines of a run's log, without GitHub's timestamps. */

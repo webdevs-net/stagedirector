@@ -10,6 +10,9 @@ import { DeploymentStore, MemoryStore, type EventStore } from "./store";
 import { sampleActivity, sampleProjects } from "./sample";
 import { invalidate, swr } from "./swr";
 import { asCaller } from "./gateway";
+import { refusalOfRun } from "./runs";
+import { refusalNote } from "@/lib/refusal";
+import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
@@ -130,6 +133,11 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
     runEvents.filter((e) => e.result === "failed" && e.runId).slice(0, 5).map(async (e) => {
       const why = await runFailureReason(gh, repo, e.runId!).catch(() => null);
       if (why) e.note = why;
+      // Refused before it changed anything (deploy command exit 2, pinned, no approval…): say so,
+      // so History reads "update refused", not a failure. Work not in git keeps its own note (its banner reads it).
+      if (unsavedWorkOf(why)) return;
+      const refusal = await refusalOfRun(repo, e.runId!).catch(() => null);
+      if (refusal) e.note = refusalNote(refusal);
     }),
   );
   // A dashboard push/undo record and its workflow run describe the same thing; keep the run (it has the result).

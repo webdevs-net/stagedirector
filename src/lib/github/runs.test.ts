@@ -27,4 +27,20 @@ describe("GitHub runs as run-window runs", () => {
   it("skips pin runs", () => {
     expect(toActiveRun({ ...base, action: "pin", state: "running" }, config, "x/y", null, null)).toBeNull();
   });
+
+  it("a refused deploy is 'refused': nothing ticked, no full bar, the reason kept", () => {
+    const reason = "LIVE has server edits that are not in git. Put those edits in git first.";
+    const r = toActiveRun({ ...base, stageId: "live", state: "failed" }, config, "x/y", null, Date.now(), { reason })!;
+    expect(r.state).toBe("refused");
+    expect(r.step).toBe(0);
+    expect(r.progress).toBe(0);
+    expect(r.refusedReason).toBe(reason);
+  });
+
+  it("a failure with no refusal in its log stays a failure", () => {
+    const r = toActiveRun({ ...base, state: "failed" }, config, "x/y", null, Date.now(), null)!;
+    expect(r.state).toBe("failed");
+    expect(r.refusedReason).toBeUndefined();
+    expect(r.step).toBe(r.steps.length - 1);
+  });
 });

@@ -16,6 +16,7 @@ import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
 import { getActivity, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
+import { isRefusedNote } from "@/lib/refusal";
 import { UnsavedWorkBanner } from "@/components/UnsavedWorkBanner";
 import { BuildFromTag } from "@/components/BuildFromTag";
 import { commitLabel, wording } from "@/lib/wording";
@@ -74,7 +75,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             <UnsavedWorkBanner key={f.id} repo={p.repo} stageId={f.stageId} stageName={stageNameOf(f.stageId)} work={unsavedWorkOf(f.note)!} historyHref={`${base}/history${q}`}
               canOverwrite={f.stageId !== last.id && (stages.find((s) => s.id === f.stageId)?.pushers === "code-owners" ? isOwner : viewer.role !== "viewer")} />
           ) : (
-            <Banner key={f.id} kind="undid" title={`${stageNameOf(f.stageId)} ${verbOf(f)}`} detail={f.note && !f.note.startsWith("http") ? f.note : "The run on GitHub failed. Nothing new is on this stage."} action={{ label: "Why?", href: `${base}/history${q}` }} />
+            <Banner key={f.id} kind={isRefusedNote(f.note) ? "refused" : "undid"} title={`${stageNameOf(f.stageId)} ${verbOf(f)}`} detail={f.note && !f.note.startsWith("http") ? f.note : "The run on GitHub failed. Nothing new is on this stage."} action={{ label: "Why?", href: `${base}/history${q}` }} />
           )
         ))}
         {p.extras.safetyNetUndid && <Banner kind="undid" title="Safety net undid an update" detail={p.extras.safetyNetUndid} action={{ label: "Why?", href: `${base}/history${q}` }} />}

@@ -5,7 +5,7 @@ import { loadProject, type PageProps } from "@/components/load";
 import { ButtonLink, Chevron, Eyebrow, Page } from "@/components/ui";
 import { getActivity } from "@/lib/data";
 import type { ActivityEvent } from "@/lib/types";
-import { verbOf } from "@/lib/runResult";
+import { resultDot, verbOf } from "@/lib/runResult";
 
 
 function who(actor: string) {
@@ -57,7 +57,7 @@ export default async function HistoryPage({ params, searchParams }: PageProps) {
           {list.map((e) => (
             <details key={e.id} className="rounded-xl bg-card border border-line">
               <summary className="flex min-h-[60px] flex-wrap items-center gap-3 px-5 py-2">
-                <span className={`h-3 w-3 rounded-full ${e.result === "failed" || e.result === "undone" ? "bg-red-dot" : e.result === "stopped" ? "bg-amber-dot" : "bg-teal-dot"}`} aria-hidden="true" />
+                <span className={`h-3 w-3 rounded-full ${resultDot(e)}`} aria-hidden="true" />
                 <span className="flex flex-1 flex-col">
                   <span className="text-lg font-semibold">{stageName(e.stageId)} {verbOf(e)}</span>
                   <span className="text-[15px] text-muted">{who(e.actor)} · {new Date(e.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" })}</span>
