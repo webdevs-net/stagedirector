@@ -1,6 +1,7 @@
 import { Banner } from "@/components/Banner";
 import { LocalWorkCard } from "@/components/LocalWorkCard";
 import { StagingCard } from "@/components/StagingCard";
+import { UnsavedWorkBanner } from "@/components/UnsavedWorkBanner";
 import { BackLink, Button, Card, Eyebrow, Page } from "@/components/ui";
 import { Icon } from "@/components/ui";
 
@@ -25,6 +26,9 @@ export default function StatesPage() {
       <h2 className="text-xl font-semibold">Banners</h2>
       <div className="flex flex-col gap-3">
         <Banner kind="pending" title="Staging is ready to look at" detail="9 changes not on live site yet" action={{ label: "Open", href: "#" }} />
+        {/* Demo repo: not configured, so "Overwrite anyway" here is refused and starts nothing. */}
+        <UnsavedWorkBanner repo="demo/not-a-project" stageId="staging" stageName="Staging" historyHref="#" canOverwrite
+          work={{ files: ["wp-content/themes/MariasPlace/header.php", "wp-content/themes/MariasPlace/functions.php", "wp-content/themes/MariasPlace/inc/assets/css/custom-style.css", "wp-content/themes/MariasPlace/inc/assets/js/theme-script.js"] }} />
         <Banner kind="ready" title="Staging is ready to look at" detail="Live matches staging" />
         <Banner kind="busy" title="Ryan is updating staging" detail="Other buttons wait until it's done · about 1 min" />
         <Banner kind="sync" title="Out of sync" detail="Someone changed 1 file on the live site directly" />
