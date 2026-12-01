@@ -11,7 +11,7 @@ type Props = {
   next?: string;
   className?: string;
   children: ReactNode;
-} & ({ act: "approve"; arg: string } | { act: "run"; stageId: string; kind: RunKind } | { act: "stop" });
+} & ({ act: "approve"; arg: string } | { act: "run"; stageId: string; kind: RunKind; overwrite?: boolean } | { act: "stop" });
 
 export function ActionButton(props: Props) {
   const { repo, next, className = "", children } = props;
@@ -28,7 +28,7 @@ export function ActionButton(props: Props) {
       if (!r.ok) return setErr(r.error ?? "Could not approve");
     }
     if (props.act === "run") {
-      const e = await start(repo, props.stageId, props.kind);
+      const e = await start(repo, props.stageId, props.kind, undefined, props.overwrite);
       if (e) return setErr(e);
     }
     if (props.act === "stop") {

@@ -91,6 +91,7 @@ jobs:
       approved_at: ${{ steps.gate.outputs.approved_at }}
       requested_by: ${{ steps.gate.outputs.requested_by }}
       branch: ${{ steps.gate.outputs.branch }}
+      overwrite: ${{ steps.gate.outputs.overwrite }}
     steps:
       - name: Check out default branch (policy source)
         uses: actions/checkout@v5
@@ -292,6 +293,22 @@ jobs:
           out approved_at "$APPROVED_AT"
           out requested_by "$REQUESTED_BY"
           out branch "$BRANCH"
+
+          # ---- overwrite OK (one-shot) -------------------------------------------------
+          # A deploy command may refuse to replace work that exists only on the stage (edits made on
+          # the server, or a branch put there). When a person clicks "Overwrite anyway", the dashboard
+          # writes refs/stagedirector/overwrite/<stage> at the commit. It counts once, for that exact
+          # commit, on a stage that is not the last one (live keeps its own terminal-only rule).
+          OVERWRITE=false
+          OW_REF="stagedirector/overwrite/$STAGE"
+          if [ "$ACTION" = deploy ] && OW_SHA="$(api "repos/$REPO/git/ref/$OW_REF" --jq '.object.sha' 2>/dev/null)"; then
+            api -X DELETE "repos/$REPO/git/refs/$OW_REF" >/dev/null 2>&1 || true
+            if [ "$OW_SHA" = "$COMMIT" ] && [ "$IS_LAST" = false ]; then
+              OVERWRITE=true
+              echo "- Overwrite OK'd by $REQUESTED_BY: work that exists only on $STAGE may be replaced (the deploy backup keeps it)." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          out overwrite "$OVERWRITE"
           {
             echo "### Rules passed"
             echo "- Stage: **$STAGE** · action: **$ACTION** · commit: \`$COMMIT\`"
@@ -321,6 +338,7 @@ jobs:
       APPROVED_BY: ${{ needs.gate.outputs.approved_by }}
       APPROVED_AT: ${{ needs.gate.outputs.approved_at }}
       REQUESTED_BY: ${{ needs.gate.outputs.requested_by }}
+      OVERWRITE: ${{ needs.gate.outputs.overwrite }}
       ACTOR: ${{ github.actor }}
       TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
     steps:
@@ -478,6 +496,7 @@ jobs:
           export STAGEDIRECTOR=1 STAGEDIRECTOR_STAGE="$STAGE" STAGEDIRECTOR_COMMIT="$COMMIT" \
                  STAGEDIRECTOR_ACTOR="$ACTOR" STAGEDIRECTOR_REQUESTED_BY="$REQUESTED_BY" STAGEDIRECTOR_RUN_URL="$RUN_URL" \
                  STAGEDIRECTOR_NO_DOWNTIME="${NO_DOWNTIME:-0}"
+          if [ "${OVERWRITE:-false}" = true ]; then export STAGEDIRECTOR_OVERWRITE=1; fi
 
           fill() { # fill(template, backup) -> command with {backup} {commit} {stage} replaced
             local c="$1"; c="${c//\{backup\}/$2}"; c="${c//\{commit\}/$COMMIT}"; printf '%s' "${c//\{stage\}/$STAGE}"
@@ -593,6 +612,15 @@ jobs:
             run_cmd deploy "$(fill "$DEPLOY_CMD" "")"; RC=$?
             BACKUP="$( { grep -o '^STAGEDIRECTOR_BACKUP=[A-Za-z0-9._:-]*' "$LOG" || true; } | tail -1 | cut -d= -f2)"
             if [ "$RC" -eq 2 ]; then
+              if grep -q '^STAGEDIRECTOR_REFUSED=unsaved-work' "$LOG"; then
+                # The dashboard reads this annotation (src/lib/unsavedWork.ts): keep the title and the "Files:" list.
+                FILES="$( { grep -oE '^STAGEDIRECTOR_(UNSAVED|UNMERGED)=.+' "$LOG" || true; } | cut -d= -f2- | sort -u | head -30 | paste -sd, -)"
+                echo "::error title=Stage has work not in git::$STAGE has work that is not in ${COMMIT:0:7}, so nothing was replaced. Files: $FILES"
+                set_status "$DEP_ID" failure "Refused: $STAGE has work not in git; nothing changed"
+                say "$STAGE has work that is not in ${COMMIT:0:7} (edited on the server, or a branch put there). Nothing changed."
+                say "Save it first, or press Overwrite anyway in Stage Director (the deploy backup keeps a copy)."
+                exit 1
+              fi
               set_status "$DEP_ID" failure "Refused by the deploy command; nothing changed"
               say "Deploy command refused (exit 2). Nothing on $STAGE changed."; exit 1
             fi
