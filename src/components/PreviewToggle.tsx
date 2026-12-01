@@ -14,15 +14,15 @@ export function PreviewToggle({ base, sp, current }: { base: string; sp: Record<
   ];
   return (
     <div id="preview-as" className="flex flex-col items-center gap-2">
-      <span className="text-sm font-bold text-muted">Preview this page as</span>
-      <div role="group" aria-label="Preview this page as" className="flex rounded-[18px] bg-chip p-1">
+      <span className="text-sm font-medium text-muted">Preview this page as</span>
+      <div role="group" aria-label="Preview this page as" className="flex rounded-xl bg-chip p-1">
         {opts.map((o) =>
           o.mode === current ? (
-            <span key={o.mode} aria-current="true" className="flex min-h-[52px] items-center rounded-2xl bg-white px-6 font-extrabold text-ink shadow-[0_2px_8px_rgba(30,43,58,.1)]">
+            <span key={o.mode} aria-current="true" className="flex min-h-11 items-center rounded-lg bg-card px-6 font-semibold text-ink border border-line">
               {o.label}
             </span>
           ) : (
-            <Link key={o.mode} href={previewHref(base, sp, o.mode)} scroll={false} className="flex min-h-[52px] items-center rounded-2xl px-6 font-bold text-blue">
+            <Link key={o.mode} href={previewHref(base, sp, o.mode)} scroll={false} className="flex min-h-11 items-center rounded-lg px-6 font-medium text-blue-fg">
               {o.label}
             </Link>
           ),

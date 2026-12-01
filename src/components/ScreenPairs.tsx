@@ -26,7 +26,7 @@ export function ScreenPairs({
 }) {
   if (!screens || !screens.shots.some((s) => s.file)) {
     return (
-      <div className="rounded-2xl bg-chip p-5 text-muted" data-testid="no-screens">
+      <div className="rounded-lg bg-chip p-5 text-muted" data-testid="no-screens">
         No screenshots yet. They are taken after the next update to {afterName.toLowerCase()}.
       </div>
     );
@@ -66,24 +66,24 @@ export function ScreenPairs({
         ];
         return (
           <section key={page} className="flex flex-col gap-2">
-            <h3 className="font-extrabold">{page}</h3>
+            <h3 className="font-semibold">{page}</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {cells.map(([label, , tone, shot]) => (
                 <figure key={label} className="flex flex-col gap-2">
                   {shot?.file ? (
-                    <a href={src(shot)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-2xl border border-chip">
+                    <a href={src(shot)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-chip">
                       {/* eslint-disable-next-line @next/next/no-img-element -- private, already-small JPEGs from our own API */}
                       <img src={src(shot)} alt={`${label}: ${page}`} loading="lazy" className={`w-full ${size === "phone" ? "mx-auto max-w-[260px]" : ""}`} />
                     </a>
                   ) : (
-                    <div className={`flex aspect-[4/3] items-center justify-center rounded-2xl ${tone} p-4 text-center text-muted`}>
+                    <div className={`flex aspect-[4/3] items-center justify-center rounded-lg ${tone} p-4 text-center text-muted`}>
                       {shot?.error ? "Could not load this page" : "No picture"}
                       {shot?.status ? ` (answered ${shot.status})` : ""}
                     </div>
                   )}
-                  <figcaption className="font-bold">
+                  <figcaption className="font-medium">
                     {label}
-                    {shot?.status && shot.status >= 400 ? <span className="ml-2 text-amber">answered {shot.status}</span> : null}
+                    {shot?.status && shot.status >= 400 ? <span className="ml-2 text-amber-fg">answered {shot.status}</span> : null}
                   </figcaption>
                 </figure>
               ))}

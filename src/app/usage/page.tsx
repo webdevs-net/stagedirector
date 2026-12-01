@@ -25,7 +25,7 @@ export default function UsagePage() {
   return (
     <Page>
       <BackLink href="/" label="All projects" />
-      <h1 className="text-3xl font-extrabold">GitHub API usage</h1>
+      <h1 className="text-3xl font-semibold">GitHub API usage</h1>
       <p className="text-muted">{WHO[u.identity]}</p>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -38,21 +38,21 @@ export default function UsagePage() {
           ["Connections", `${w.connectionsOpened} opened, ${reused} reused`],
           ["git fetches, last hour", String(w.git)],
         ].map(([k, v]) => (
-          <div key={k} className="flex flex-col gap-1 rounded-[20px] bg-white p-4">
-            <span className="text-sm font-bold text-muted">{k}</span>
-            <span className="text-xl font-extrabold">{v}</span>
+          <div key={k} className="flex flex-col gap-1 rounded-xl bg-card p-4">
+            <span className="text-sm font-medium text-muted">{k}</span>
+            <span className="text-xl font-semibold">{v}</span>
           </div>
         ))}
       </div>
       {theirs !== null && theirs > 0 && (
-        <p className="rounded-[18px] bg-amber-soft p-4 text-[#6b4a12]">
+        <p className="rounded-xl bg-amber-soft p-4 text-amber-ink">
           GitHub counted {theirs} more calls this window than this dashboard sent{main && w.startedAt > main.resetAt - 60 * 60_000 ? " since it started" : ""}: calls from before a restart, or from something else using the same identity (the gh CLI, scripts, other sessions).
           A token or GitHub App just for Stage Director avoids sharing the limit.
         </p>
       )}
 
-      <section className="flex flex-col gap-2 rounded-[22px] bg-white p-5">
-        <h2 className="text-xl font-extrabold">Sent to GitHub in the last hour</h2>
+      <section className="flex flex-col gap-2 rounded-xl bg-card p-5">
+        <h2 className="text-xl font-semibold">Sent to GitHub in the last hour</h2>
         <p className="text-sm text-muted">Every request that left Stage Director, counted at the connection pool: app sign-ins and calls made with a person&apos;s own token included. 304 answers do not count against GitHub&apos;s limit.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[15px]">
@@ -73,8 +73,8 @@ export default function UsagePage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-2 rounded-[22px] bg-white p-5">
-        <h2 className="text-xl font-extrabold">Why: what the dashboard asked for</h2>
+      <section className="flex flex-col gap-2 rounded-xl bg-card p-5">
+        <h2 className="text-xl font-semibold">Why: what the dashboard asked for</h2>
         <p className="text-sm text-muted">Requests as the dashboard made them, before the pool. “Shared” and “held back” never reached GitHub.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[15px]">

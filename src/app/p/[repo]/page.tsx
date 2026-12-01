@@ -58,7 +58,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           <p className="text-muted">
             {viewer.name} · {isOwner ? "code owner" : "developer"}
           </p>
-          <h1 className="text-[34px] font-extrabold leading-tight">{p.config.name}</h1>
+          <h1 className="text-[34px] font-semibold leading-tight">{p.config.name}</h1>
         </div>
       </header>
 
@@ -83,17 +83,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         <RunOverlay repo={p.repo}>
         <Card aria-labelledby="work-title" className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="work-title" className="text-2xl font-extrabold">Everyday work</h2>
-            {middle.trigger === "auto" && <span className="rounded-full bg-chip px-3.5 py-2 text-[15px] font-bold text-soft">{middle.name} updates by itself when the {p.config.branch} branch changes</span>}
+            <h2 id="work-title" className="text-2xl font-semibold">Everyday work</h2>
+            {middle.trigger === "auto" && <span className="rounded-full bg-chip px-3.5 py-2 text-[15px] font-medium text-soft">{middle.name} updates by itself when the {p.config.branch} branch changes</span>}
           </div>
           <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_56px_1fr]">
-            <div className="flex flex-col gap-1.5 rounded-3xl bg-chip p-5">
-              <span className="text-sm font-extrabold tracking-wider text-muted">{first.name.toUpperCase()} · BRANCH “{p.config.branch}”</span>
-              <span className="text-xl font-extrabold">Your {first.name.toLowerCase()} work</span>
+            <div className="flex flex-col gap-1.5 rounded-xl bg-chip p-5">
+              <span className="text-sm font-medium text-muted">{first.name} · branch <span className="font-mono">{p.config.branch}</span></span>
+              <span className="text-xl font-semibold">Your {first.name.toLowerCase()} work</span>
               <span className="text-[15px] text-muted">Latest: {p.waiting[p.waiting.length - 1]?.title ?? "no new changes"}</span>
               {first.url && <ButtonLink href={first.url} className="mt-2.5 min-h-14">Open {first.name.toLowerCase()} site</ButtonLink>}
             </div>
-            <div aria-hidden="true" className="flex justify-center text-[#b9c7d6] max-md:rotate-90"><Icon name="arrow" size={40} /></div>
+            <div aria-hidden="true" className="flex justify-center text-faint max-md:rotate-90"><Icon name="arrow" size={40} /></div>
             <StagingCard
               name={middle.name}
               branch={`the ${p.config.branch} branch`}
@@ -108,7 +108,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             />
           </div>
           {middlePinned ? (
-            <p className="flex min-h-[72px] items-center justify-center gap-2 rounded-[22px] bg-amber-soft px-5 text-center text-lg font-extrabold text-[#7a4800]">
+            <p className="flex min-h-[60px] items-center justify-center gap-2 rounded-xl bg-amber-soft px-5 text-center text-lg font-semibold text-amber-ink">
               <Icon name="lock" /> {middle.name} is pinned, so it won&apos;t update. Unpin it below to update again.
             </p>
           ) : w.isApp ? (
@@ -121,16 +121,16 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
       )}
 
       <section aria-labelledby="changes-title" className="flex flex-col gap-3">
-        <h2 id="changes-title" className="text-xl font-extrabold">
-          On {middle?.name.toLowerCase() ?? first.name.toLowerCase()}, not on {last.name.toLowerCase()} yet <span className="text-base font-bold text-muted">· {n} {n === 1 ? "change" : "changes"}{liveUnknown ? ` · ${last.name.toLowerCase()} not checked` : ""}</span>
+        <h2 id="changes-title" className="text-xl font-semibold">
+          On {middle?.name.toLowerCase() ?? first.name.toLowerCase()}, not on {last.name.toLowerCase()} yet <span className="text-base font-medium text-muted">· {n} {n === 1 ? "change" : "changes"}{liveUnknown ? ` · ${last.name.toLowerCase()} not checked` : ""}</span>
         </h2>
-        {liveUnknown && <p className="rounded-[22px] bg-amber-soft p-6 text-soft">Stage Director has never deployed or checked {last.name.toLowerCase()}, so it cannot tell exactly what is new there. Below are {middle?.name.toLowerCase() ?? "main"}&apos;s latest changes; {w.isApp ? `releasing to users sends the ${middle?.name.toLowerCase() ?? "main"} version` : `putting ${last.name.toLowerCase()} live sends everything on ${middle?.name.toLowerCase() ?? "main"}`}.</p>}
-        {!liveUnknown && n === 0 && <p className="rounded-[22px] bg-white p-6 text-muted">Nothing waiting. {last.name} matches {middle?.name.toLowerCase() ?? "main"}.</p>}
+        {liveUnknown && <p className="rounded-xl bg-amber-soft p-6 text-soft">Stage Director has never deployed or checked {last.name.toLowerCase()}, so it cannot tell exactly what is new there. Below are {middle?.name.toLowerCase() ?? "main"}&apos;s latest changes; {w.isApp ? `releasing to users sends the ${middle?.name.toLowerCase() ?? "main"} version` : `putting ${last.name.toLowerCase()} live sends everything on ${middle?.name.toLowerCase() ?? "main"}`}.</p>}
+        {!liveUnknown && n === 0 && <p className="rounded-xl bg-card p-6 text-muted">Nothing waiting. {last.name} matches {middle?.name.toLowerCase() ?? "main"}.</p>}
         {p.waiting.map((c, i) => (
-          <details key={c.pr || c.commit} open={i === 0} className="rounded-[22px] bg-white shadow-[0_4px_18px_rgba(30,43,58,.06)]">
-            <summary className="flex min-h-[72px] items-center gap-3.5 px-5">
-              <span className="flex-1 text-lg font-extrabold">{c.title}</span>
-              <span className="text-sm font-bold text-muted">{c.pr ? `PR #${c.pr}` : `commit ${c.commit?.slice(0, 7)}`}</span>
+          <details key={c.pr || c.commit} open={i === 0} className="rounded-xl bg-card border border-line">
+            <summary className="flex min-h-[60px] items-center gap-3.5 px-5">
+              <span className="flex-1 text-lg font-semibold">{c.title}</span>
+              <span className="text-sm font-medium text-muted">{c.pr ? `PR #${c.pr}` : `commit ${c.commit?.slice(0, 7)}`}</span>
               <Chevron />
             </summary>
             <div className="flex flex-col gap-3.5 px-5 pb-5">
@@ -146,12 +146,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
       </section>
 
       <RunOverlay repo={p.repo} stageIds={[last.id]}>
-      <section aria-labelledby="live-title" className="flex flex-col gap-4 rounded-[28px] border-2 border-dashed border-[#c9d8ea] bg-white p-5 sm:p-6">
+      <section aria-labelledby="live-title" className="flex flex-col gap-4 rounded-xl border border-dashed border-line-strong bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-soft text-amber"><Icon name="lock" size={22} /></span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-soft text-amber-fg"><Icon name="lock" size={22} /></span>
             <div>
-              <h2 id="live-title" className="text-[21px] font-extrabold">{last.name}</h2>
+              <h2 id="live-title" className="text-[21px] font-semibold">{last.name}</h2>
               <span className="text-[15px] text-muted">{liveLabel ? `${liveLabel} · ` : ""}{w.lockNote}</span>
             </div>
           </div>
@@ -159,17 +159,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         </div>
 
         <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <li className="flex flex-col gap-1 rounded-[18px] bg-teal-soft px-4 py-3.5">
-            <span className="text-[13px] font-extrabold text-[#0f6f6b]">1 · DONE</span>
-            <span className="font-extrabold">On {middle?.name.toLowerCase() ?? "main"}</span>
+          <li className="flex flex-col gap-1 rounded-xl bg-teal-soft px-4 py-3.5">
+            <span className="text-[13px] font-semibold text-teal-ink">Step 1 · done</span>
+            <span className="font-semibold">On {middle?.name.toLowerCase() ?? "main"}</span>
           </li>
-          <li className={`flex flex-col gap-1 rounded-[18px] px-4 py-3.5 ${approved ? "bg-teal-soft" : "border-2 border-blue bg-blue-soft"}`} aria-current={approved ? undefined : "step"}>
-            <span className={`text-[13px] font-extrabold ${approved ? "text-[#0f6f6b]" : "text-[#1f4f94]"}`}>2 · {approved ? "DONE" : "NOW"}</span>
-            <span className="font-extrabold">Code owner approves</span>
+          <li className={`flex flex-col gap-1 rounded-xl px-4 py-3.5 ${approved ? "bg-teal-soft" : "border border-blue bg-blue-soft"}`} aria-current={approved ? undefined : "step"}>
+            <span className={`text-[13px] font-semibold ${approved ? "text-teal-ink" : "text-blue-ink"}`}>Step 2 · {approved ? "done" : "now"}</span>
+            <span className="font-semibold">Code owner approves</span>
           </li>
-          <li className={`flex flex-col gap-1 rounded-[18px] px-4 py-3.5 ${approved ? "border-2 border-blue bg-blue-soft" : "bg-chip"}`}>
-            <span className={`text-[13px] font-extrabold ${approved ? "text-[#1f4f94]" : "text-muted"}`}>3 · {approved ? "NOW" : "LOCKED"}</span>
-            <span className={`font-extrabold ${approved ? "" : "text-muted"}`}>{w.putLive}</span>
+          <li className={`flex flex-col gap-1 rounded-xl px-4 py-3.5 ${approved ? "border border-blue bg-blue-soft" : "bg-chip"}`}>
+            <span className={`text-[13px] font-semibold ${approved ? "text-blue-ink" : "text-muted"}`}>Step 3 · {approved ? "now" : "locked"}</span>
+            <span className={`font-semibold ${approved ? "" : "text-muted"}`}>{w.putLive}</span>
           </li>
         </ol>
 
@@ -179,7 +179,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             {approved && !livePinned ? (
               <ButtonLink href={`${base}/live${q}`} tone="blue" className="min-h-16 text-[19px]">{w.putLive}</ButtonLink>
             ) : (
-              <Button disabled aria-describedby="live-lock" className="min-h-16 bg-[#e3e9f0] text-[19px] text-soft">
+              <Button disabled aria-describedby="live-lock" className="min-h-16 bg-track text-[19px] text-soft">
                 <Icon name="lock" /> {w.putLive}
               </Button>
             )}
@@ -187,7 +187,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Button tone="blue" className="min-h-16 text-[19px]">Ask a code owner</Button>
-            <Button disabled aria-describedby="live-lock" className="min-h-16 bg-[#e3e9f0] text-[19px] text-soft"><Icon name="lock" /> {w.putLive}</Button>
+            <Button disabled aria-describedby="live-lock" className="min-h-16 bg-track text-[19px] text-soft"><Icon name="lock" /> {w.putLive}</Button>
           </div>
         )}
         <p id="live-lock" className="text-center text-[15px] text-muted">
@@ -203,19 +203,19 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
       </section>
       </RunOverlay>
 
-      <section aria-labelledby="pin-title" className="flex flex-col gap-3 rounded-[28px] bg-white p-5 shadow-[0_4px_18px_rgba(30,43,58,.06)] sm:p-6">
+      <section aria-labelledby="pin-title" className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line sm:p-6">
         <div>
-          <h2 id="pin-title" className="text-xl font-extrabold">Pin a version</h2>
+          <h2 id="pin-title" className="text-xl font-semibold">Pin a version</h2>
           <p className="text-[15px] text-muted">A pinned stage keeps the version it has: no updates and no undos until someone unpins it. {last.name} can only be pinned by a code owner.</p>
         </div>
         <ul className="flex flex-col gap-2.5">
           {pinnable.map((s) => {
             const pinned = !!st(s.id)?.pinned;
             return (
-              <li key={s.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-[18px] px-4 py-3 ${pinned ? "bg-amber-soft" : "bg-chip"}`}>
-                <span className="flex items-center gap-2.5 font-extrabold">
-                  {pinned && <Icon name="lock" className="text-amber" />}
-                  {s.name} <span className="font-bold text-muted">· {pinned ? "pinned" : "not pinned"}</span>
+              <li key={s.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 ${pinned ? "bg-amber-soft" : "bg-chip"}`}>
+                <span className="flex items-center gap-2.5 font-semibold">
+                  {pinned && <Icon name="lock" className="text-amber-fg" />}
+                  {s.name} <span className="font-medium text-muted">· {pinned ? "pinned" : "not pinned"}</span>
                 </span>
                 {mayPin(s) ? <PinButton repo={p.repo} stageId={s.id} stageName={s.name} pinned={pinned} /> : <span className="text-sm text-muted">Code owners only</span>}
               </li>
@@ -223,8 +223,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           })}
         </ul>
       </section>
-      <details open={runners.some((r) => r.warnings.length > 0)} className="rounded-[22px] bg-white px-5 py-4 shadow-[0_4px_18px_rgba(30,43,58,.06)]">
-        <summary className="flex min-h-12 items-center font-extrabold">Runners{runners.some((r) => r.warnings.length > 0) ? " · needs a look" : ""}</summary>
+      <details open={runners.some((r) => r.warnings.length > 0)} className="rounded-xl bg-card px-5 py-4 border border-line">
+        <summary className="flex min-h-12 items-center font-semibold">Runners{runners.some((r) => r.warnings.length > 0) ? " · needs a look" : ""}</summary>
         <div className="pt-2 text-[15px] text-soft">
           <RunnersPanel reports={runners} showProject={false} />
         </div>

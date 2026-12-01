@@ -40,10 +40,10 @@ export function ActionButton(props: Props) {
   };
   return (
     <>
-      <button type="button" disabled={pending || busy} aria-busy={pending} onClick={() => startT(run)} className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl px-5 font-extrabold disabled:opacity-60 ${className}`}>
+      <button type="button" disabled={pending || busy} aria-busy={pending} onClick={() => startT(run)} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 font-semibold disabled:opacity-60 ${className}`}>
         {pending ? "Starting…" : busy ? "Busy — one run at a time" : children}
       </button>
-      {err && <p role="alert" className="font-bold text-red">{err}</p>}
+      {err && <p role="alert" className="font-medium text-red-fg">{err}</p>}
     </>
   );
 }
