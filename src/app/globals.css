@@ -1,45 +1,143 @@
 @import "tailwindcss";
 
+/* Colour tokens. Light is the default; dark follows the system setting. */
+:root {
+  --bg: #f6f8fa;
+  --card: #ffffff;
+  --ink: #1e2b3a;
+  --muted: #5a6b7d;
+  --soft: #3d5470;
+  --faint: #b9c7d6;
+  --line: #dde4ec;
+  --line-strong: #c9d8ea;
+  --line-soft: #e6ecf2;
+  --chip: #eef2f7;
+  --track: #e3e9f0;
+  --code: #1e2b3a;
+  --teal: #0f8f8a;
+  --teal-fg: #0f8f8a;
+  --teal-ink: #0d5a57;
+  --teal-soft: #e6f6f4;
+  --teal-dot: #14a39d;
+  --blue: #2563b8;
+  --blue-fg: #2563b8;
+  --blue-ink: #1f4f94;
+  --blue-soft: #edf3fc;
+  --amber: #9a5b00;
+  --amber-fg: #9a5b00;
+  --amber-ink: #7a4800;
+  --amber-soft: #fff6ea;
+  --amber-dot: #e59a1a;
+  --orange: #b5651d;
+  --orange-dot: #d9822b;
+  --orange-soft: #fdf1e3;
+  --red: #b42d2d;
+  --red-fg: #b42d2d;
+  --red-soft: #fdecec;
+  --red-dot: #d64545;
+  --focus: #2563b8;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f141a;
+    --card: #161d25;
+    --ink: #e3e9f0;
+    --muted: #94a3b4;
+    --soft: #b6c3d1;
+    --faint: #4a5a6c;
+    --line: #29333e;
+    --line-strong: #3a4857;
+    --line-soft: #212a34;
+    --chip: #1f2832;
+    --track: #2a343f;
+    --code: #0a0e12;
+    --teal: #0f8f8a;
+    --teal-fg: #4cc7c1;
+    --teal-ink: #8adbd6;
+    --teal-soft: #11302f;
+    --teal-dot: #1fb3ac;
+    --blue: #2563b8;
+    --blue-fg: #7fb0f0;
+    --blue-ink: #a9c8f4;
+    --blue-soft: #15253b;
+    --amber: #9a5b00;
+    --amber-fg: #f0b45a;
+    --amber-ink: #f3c886;
+    --amber-soft: #2c2213;
+    --amber-dot: #e59a1a;
+    --orange: #eba062;
+    --orange-dot: #d9822b;
+    --orange-soft: #31220f;
+    --red: #b42d2d;
+    --red-fg: #f09090;
+    --red-soft: #361a1c;
+    --red-dot: #e05a5a;
+    --focus: #7fb0f0;
+    color-scheme: dark;
+  }
+}
+
 @theme inline {
-  --color-bg: #f2f6fa;
-  --color-ink: #1e2b3a;
-  --color-muted: #5a6b7d;
-  --color-soft: #3d5470;
-  --color-line: #c8d3df;
-  --color-chip: #eef2f7;
-  --color-teal: #0f8f8a;
-  --color-teal-ink: #0d5a57;
-  --color-teal-soft: #dff5f3;
-  --color-blue: #2563b8;
-  --color-blue-soft: #e8f1fd;
-  --color-amber: #9a5b00;
-  --color-amber-soft: #fff4e5;
-  --color-red: #b42d2d;
-  --color-red-soft: #fde8e8;
-  --font-sans: var(--font-nunito), system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-soft: var(--line-soft);
+  --color-chip: var(--chip);
+  --color-track: var(--track);
+  --color-code: var(--code);
+  --color-teal: var(--teal);
+  --color-teal-fg: var(--teal-fg);
+  --color-teal-ink: var(--teal-ink);
+  --color-teal-soft: var(--teal-soft);
+  --color-teal-dot: var(--teal-dot);
+  --color-blue: var(--blue);
+  --color-blue-fg: var(--blue-fg);
+  --color-blue-ink: var(--blue-ink);
+  --color-blue-soft: var(--blue-soft);
+  --color-amber: var(--amber);
+  --color-amber-fg: var(--amber-fg);
+  --color-amber-ink: var(--amber-ink);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-dot: var(--amber-dot);
+  --color-orange: var(--orange);
+  --color-orange-dot: var(--orange-dot);
+  --color-orange-soft: var(--orange-soft);
+  --color-red: var(--red);
+  --color-red-fg: var(--red-fg);
+  --color-red-soft: var(--red-soft);
+  --color-red-dot: var(--red-dot);
+  --font-sans: var(--font-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
 body {
-  background: var(--color-bg);
-  color: var(--color-ink);
+  background: var(--bg);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 details[open] > summary .chev { transform: rotate(180deg); }
-:focus-visible { outline: 3px solid #2563b8; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Run-in-progress feedback */
 @keyframes sd-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @keyframes sd-pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
 @keyframes sd-spin { to { transform: rotate(360deg); } }
-.run-sweep { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(37,99,184,.12) 50%, transparent 80%); animation: sd-sweep 2.2s ease-in-out infinite; }
-.run-strip { position: relative; overflow: hidden; height: 4px; border-radius: 2px; background: #e8f1fd; }
-.run-strip::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #2563b8, transparent); animation: sd-sweep 1.6s linear infinite; }
+.run-sweep { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--blue) 14%, transparent) 50%, transparent 80%); animation: sd-sweep 2.2s ease-in-out infinite; }
+.run-strip { position: relative; overflow: hidden; height: 4px; border-radius: 2px; background: var(--blue-soft); }
+.run-strip::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--blue), transparent); animation: sd-sweep 1.6s linear infinite; }
 .run-dot { animation: sd-pulse 1.4s ease-in-out infinite; }
 .run-spin { animation: sd-spin 3s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
   .run-sweep, .run-strip::after, .run-dot, .run-spin, .animate-spin { animation: none !important; }
   .run-sweep { display: none; }
-  .run-strip::after { background: #2563b8; opacity: .5; }
+  .run-strip::after { background: var(--blue); opacity: .5; }
 }

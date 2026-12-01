@@ -13,11 +13,11 @@ export function healthOf(p: ProjectView): Health {
 }
 
 export const HEALTH_LABEL: Record<Health, { text: (p: ProjectView) => string; color: string }> = {
-  ok: { text: () => "Up to date", color: "text-[#0f6f6b]" },
-  ready: { text: (p) => `${p.waiting.length} ready for live`, color: "text-amber" },
-  sync: { text: () => "Out of sync", color: "text-[#9a5b12]" },
-  fail: { text: () => "Check failed", color: "text-red" },
-  busy: { text: (p) => `${p.busy?.by} is updating`, color: "text-blue" },
+  ok: { text: () => "Up to date", color: "text-teal-ink" },
+  ready: { text: (p) => `${p.waiting.length} ready for live`, color: "text-amber-fg" },
+  sync: { text: () => "Out of sync", color: "text-amber-ink" },
+  fail: { text: () => "Check failed", color: "text-red-fg" },
+  busy: { text: (p) => `${p.busy?.by} is updating`, color: "text-blue-fg" },
   unknown: { text: (p) => `${p.config.stages[p.config.stages.length - 1].name} not checked`, color: "text-muted" },
 };
 

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { Nunito } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import { RunsProvider } from "@/components/runs/RunsProvider";
 import { RunWindow } from "@/components/runs/RunWindow";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { githubLimitedUntil, isDemo, pollSeconds } from "@/lib/data";
 
-const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"], weight: ["400", "600", "700", "800"] });
+const plexSans = IBM_Plex_Sans({ variable: "--font-plex-sans", subsets: ["latin"], weight: ["400", "500", "600"] });
+const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
   title: "Stage Director",
@@ -16,8 +17,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${nunito.variable} font-sans antialiased`}>
-        <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 rounded-xl bg-white px-4 py-3 font-bold">
+      <body className={`${plexSans.variable} ${plexMono.variable} font-sans antialiased`}>
+        <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 rounded-lg bg-card px-4 py-3 font-medium">
           Skip to content
         </a>
         <RunsProvider idleMs={pollSeconds() * 1000}>

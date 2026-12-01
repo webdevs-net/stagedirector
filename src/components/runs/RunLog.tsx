@@ -26,12 +26,12 @@ export function RunLog({ repo, repoSlug, stageId, initial }: { repo: string; rep
   }, [open, running, repoSlug, stageId, log.sample]);
 
   return (
-    <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} className="rounded-3xl bg-white shadow-[0_6px_24px_rgba(30,43,58,.06)]">
-      <summary className="flex min-h-16 items-center justify-between px-6 text-lg font-extrabold"><span>Show the technical log</span><Chevron /></summary>
+    <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} className="rounded-xl bg-card border border-line">
+      <summary className="flex min-h-16 items-center justify-between px-6 text-lg font-semibold"><span>Show the technical log</span><Chevron /></summary>
       {log.url && (
-        <a href={log.url} target="_blank" rel="noreferrer" className="mx-6 mb-2 inline-block font-bold text-blue underline">Open this run on GitHub</a>
+        <a href={log.url} target="_blank" rel="noreferrer" className="mx-6 mb-2 inline-block font-medium text-blue-fg underline">Open this run on GitHub</a>
       )}
-      <pre className="mx-4 mb-4 max-h-[480px] overflow-auto rounded-2xl bg-ink p-4 font-mono text-[13px] leading-relaxed text-[#e3e4ea]">{log.lines.join("\n")}</pre>
+      <pre className="mx-4 mb-4 max-h-[480px] overflow-auto rounded-lg bg-code p-4 font-mono text-[13px] leading-relaxed text-[#e3e4ea]">{log.lines.join("\n")}</pre>
     </details>
   );
 }

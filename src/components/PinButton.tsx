@@ -19,10 +19,10 @@ export function PinButton({ repo, stageId, stageName, pinned }: { repo: string; 
   return (
     <span className="flex flex-col gap-1">
       <button type="button" disabled={pending} aria-busy={pending} onClick={() => startT(run)}
-        className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl px-5 font-extrabold disabled:opacity-60 ${pinned ? "bg-amber-soft text-[#7a4800]" : "bg-chip"}`}>
+        className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 font-semibold disabled:opacity-60 ${pinned ? "bg-amber-soft text-amber-ink" : "bg-chip"}`}>
         <Icon name="lock" /> {pending ? "Saving…" : pinned ? `Unpin ${stageName.toLowerCase()}` : `Pin ${stageName.toLowerCase()}`}
       </button>
-      {err && <span role="alert" className="font-bold text-red">{err}</span>}
+      {err && <span role="alert" className="font-medium text-red-fg">{err}</span>}
     </span>
   );
 }

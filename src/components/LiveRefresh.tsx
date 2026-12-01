@@ -89,16 +89,16 @@ export function LiveRefresh({ demo = false, limitedUntil = null, everyMs = 60_00
   }, [refresh, refreshFromGithub, onReturn, everyMs]);
 
   return (
-    <div className="fixed bottom-3 left-3 z-30 sm:bottom-5 sm:left-5 flex items-center gap-2 rounded-full bg-white/90 py-1 pl-3.5 pr-1 text-sm font-bold text-muted shadow-[0_4px_18px_rgba(30,43,58,.08)]" aria-live="polite">
+    <div className="fixed bottom-3 left-3 z-30 sm:bottom-5 sm:left-5 flex items-center gap-2 rounded-full bg-card/90 py-1 pl-3.5 pr-1 text-sm font-medium text-muted border border-line" aria-live="polite">
       <span className={`h-2 w-2 rounded-full ${pending && manual ? "animate-pulse bg-blue" : "bg-teal"}`} aria-hidden="true" />
       {limitedUntil && (
-        <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-amber" title="GitHub allows a set number of requests per hour. Showing the last data read until the limit resets.">
+        <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-amber-fg" title="GitHub allows a set number of requests per hour. Showing the last data read until the limit resets.">
           GitHub limit reached · last known data until {new Date(limitedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
         </span>
       )}
-      {demo && <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-amber" title="No GitHub credentials set: showing built-in demo data">Demo data</span>}
+      {demo && <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-amber-fg" title="No GitHub credentials set: showing built-in demo data">Demo data</span>}
       <span data-testid="updated-ago">{pending && manual ? "Checking GitHub…" : updatedAt ? `Updated ${ago(now - updatedAt)}` : "Live"}</span>
-      <button type="button" onClick={() => { setManual(true); refreshFromGithub(); }} className="min-h-9 rounded-full px-3 text-blue hover:bg-blue-soft">Refresh</button>
+      <button type="button" onClick={() => { setManual(true); refreshFromGithub(); }} className="min-h-9 rounded-full px-3 text-blue-fg hover:bg-blue-soft">Refresh</button>
     </div>
   );
 }

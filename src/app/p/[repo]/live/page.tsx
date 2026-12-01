@@ -20,59 +20,59 @@ export default async function PutLivePage({ params, searchParams }: PageProps) {
 
   return (
     <div className="fixed inset-0 z-10 flex items-start justify-center overflow-y-auto bg-[rgba(43,45,66,.35)] px-4 py-8 sm:items-center">
-      <div role="dialog" aria-modal="true" aria-labelledby="dlg-title" className="flex w-full max-w-[580px] flex-col gap-5 rounded-[32px] bg-white p-6 shadow-[0_30px_80px_rgba(30,43,58,.3)] sm:p-9">
+      <div role="dialog" aria-modal="true" aria-labelledby="dlg-title" className="flex w-full max-w-[580px] flex-col gap-5 rounded-xl bg-card p-6 shadow-[0_30px_80px_rgba(30,43,58,.3)] sm:p-9">
         <div className="flex flex-col items-center gap-2.5 text-center">
-          <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-blue-soft text-blue"><Icon name="globe" size={34} /></div>
+          <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-blue-soft text-blue-fg"><Icon name="globe" size={34} /></div>
           {w.isApp ? (
             <>
-              <h1 id="dlg-title" className="text-[28px] font-extrabold leading-tight">Release {version ?? `${n} ${n === 1 ? "change" : "changes"}`} to users?</h1>
+              <h1 id="dlg-title" className="text-[28px] font-semibold leading-tight">Release {version ?? `${n} ${n === 1 ? "change" : "changes"}`} to users?</h1>
               <p className="max-w-[420px] text-[17px] text-muted">The {middle?.name.toLowerCase() ?? "beta"} you tried becomes the release: new downloads get it, and installed apps are offered it at their next update check. Nothing is rebuilt. Undo puts the previous release back for new downloads; apps that already updated keep the new version.</p>
             </>
           ) : (
             <>
-              <h1 id="dlg-title" className="text-[28px] font-extrabold leading-tight">Put {n} {n === 1 ? "change" : "changes"} on the {last.name.toLowerCase()}?</h1>
+              <h1 id="dlg-title" className="text-[28px] font-semibold leading-tight">Put {n} {n === 1 ? "change" : "changes"} on the {last.name.toLowerCase()}?</h1>
               <p className="max-w-[420px] text-[17px] text-muted">Visitors to {host} will see them right away. A backup is saved first, so you can undo with one click.</p>
             </>
           )}
         </div>
 
-        <ul className="flex flex-col gap-2 rounded-[20px] bg-bg px-5 py-4 text-[17px]">
+        <ul className="flex flex-col gap-2 rounded-xl bg-bg px-5 py-4 text-[17px]">
           {p.waiting.map((c) => (
-            <li key={c.pr || c.commit} className="flex items-center gap-2.5"><Icon name="check" className="text-[#0f6f6b]" /> {c.title}</li>
+            <li key={c.pr || c.commit} className="flex items-center gap-2.5"><Icon name="check" className="text-teal-ink" /> {c.title}</li>
           ))}
         </ul>
 
         {w.siteTools && sync.length > 0 && (
-          <details className="rounded-[20px] bg-amber-soft">
-            <summary className="flex min-h-14 items-center justify-between gap-2 px-5 font-bold text-amber">
+          <details className="rounded-xl bg-amber-soft">
+            <summary className="flex min-h-14 items-center justify-between gap-2 px-5 font-medium text-amber-fg">
               <span>{sync.length} file was edited on the live server</span><Chevron />
             </summary>
-            <div className="px-5 pb-4 text-[15px] text-[#6b4a12]">{p.extras.outOfSyncNote ?? sync.join(", ")}</div>
+            <div className="px-5 pb-4 text-[15px] text-amber-ink">{p.extras.outOfSyncNote ?? sync.join(", ")}</div>
           </details>
         )}
 
         {p.extras.files.length > 0 && (
           <details>
-            <summary className="flex min-h-11 items-center justify-center font-bold text-muted">Show files ({p.extras.files.length})</summary>
+            <summary className="flex min-h-11 items-center justify-center font-medium text-muted">Show files ({p.extras.files.length})</summary>
             <p className="pt-1.5 text-sm text-soft">{p.extras.files.join(" · ")}</p>
           </details>
         )}
 
         {approval ? (
-          <div className="flex min-h-16 items-center gap-3.5 rounded-[18px] bg-teal-soft px-4 py-2.5 text-[17px]">
+          <div className="flex min-h-16 items-center gap-3.5 rounded-xl bg-teal-soft px-4 py-2.5 text-[17px]">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal text-white"><Icon name="check" size={18} /></span>
             <span className="flex flex-col">
-              <span className="font-extrabold">Approved by {approval.by} · code owner</span>
+              <span className="font-semibold">Approved by {approval.by} · code owner</span>
               <span className="text-[15px] text-teal-ink">{approval.at} · these exact {n} changes, checked on {middle?.name.toLowerCase() ?? "staging"}</span>
             </span>
           </div>
         ) : (
-          <div className="flex min-h-16 items-center gap-3.5 rounded-[18px] bg-chip px-4 py-2.5 text-[17px]">
-            <Icon name="lock" /> <span className="font-bold">Not approved yet. A code owner must review and approve first.</span>
+          <div className="flex min-h-16 items-center gap-3.5 rounded-xl bg-chip px-4 py-2.5 text-[17px]">
+            <Icon name="lock" /> <span className="font-medium">Not approved yet. A code owner must review and approve first.</span>
           </div>
         )}
 
-        {!w.isApp && <p className={`rounded-[18px] px-4 py-3 text-[15px] ${p.config.noDowntime ? "bg-teal-soft text-teal-ink" : "bg-chip text-soft"}`}>
+        {!w.isApp && <p className={`rounded-xl px-4 py-3 text-[15px] ${p.config.noDowntime ? "bg-teal-soft text-teal-ink" : "bg-chip text-soft"}`}>
           {p.config.noDowntime
             ? "No-downtime switch: the new version is prepared next to the old one, then swapped in one step. Visitors never see a half-updated site, and Undo takes seconds."
             : "Normal update: files are copied over the running site, so it can be slow for a moment. Undo restores the backup."}
@@ -80,15 +80,15 @@ export default async function PutLivePage({ params, searchParams }: PageProps) {
 
         <div className="flex flex-col gap-2.5">
           {canPush ? (
-            <ActionButton act="run" repo={p.repo} stageId={last.id} kind="put-live" next={`${base}${q}`} className="min-h-[72px] rounded-[22px] bg-blue text-[21px] text-white shadow-[0_8px_20px_rgba(37,99,184,.3)]">
+            <ActionButton act="run" repo={p.repo} stageId={last.id} kind="put-live" next={`${base}${q}`} className="min-h-[60px] rounded-xl bg-blue text-[21px] text-white ">
               {w.confirmPutLive}
             </ActionButton>
           ) : (
-            <Link href={`${base}/review${q}`} className="flex min-h-[72px] items-center justify-center rounded-[22px] bg-blue text-[21px] font-extrabold text-white">
+            <Link href={`${base}/review${q}`} className="flex min-h-[60px] items-center justify-center rounded-xl bg-blue text-[21px] font-semibold text-white">
               {viewer.role === "code-owner" ? "Review and approve first" : "Ask a code owner"}
             </Link>
           )}
-          <Link href={`${base}${q}`} className="flex min-h-14 items-center justify-center text-lg font-bold text-soft">Not now</Link>
+          <Link href={`${base}${q}`} className="flex min-h-14 items-center justify-center text-lg font-medium text-soft">Not now</Link>
         </div>
       </div>
     </div>

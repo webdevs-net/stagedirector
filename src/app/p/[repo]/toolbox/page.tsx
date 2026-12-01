@@ -31,10 +31,10 @@ export default async function ToolboxPage({ params, searchParams }: PageProps) {
   return (
     <Page width="max-w-[960px]">
       <ProjectNav name={p.config.name} base={base} q={q} active="toolbox" />
-      <h1 className="text-3xl font-extrabold">Toolbox</h1>
+      <h1 className="text-3xl font-semibold">Toolbox</h1>
 
       <section aria-labelledby="do-title" className="flex flex-col gap-3">
-        <Eyebrow><span id="do-title">DO SOMETHING</span></Eyebrow>
+        <Eyebrow><span id="do-title">Do something</span></Eyebrow>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {tiles.map((x) => (
             <ToolTile key={x.t} repo={p.repo} stageId={("stageId" in x && x.stageId) || p.config.stages[p.config.stages.length - 1].id} kind={x.kind} title={x.t} detail={x.d} icon={x.icon} badge={x.badge} />
@@ -43,41 +43,41 @@ export default async function ToolboxPage({ params, searchParams }: PageProps) {
       </section>
 
       <section aria-labelledby="safe-title" className="flex flex-col gap-3">
-        <Eyebrow><span id="safe-title">KEEPING THE SITE SAFE</span></Eyebrow>
+        <Eyebrow><span id="safe-title">Keeping the site safe</span></Eyebrow>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <SafeCard title="Safety net" body="If an update breaks something, it's undone by itself"><Toggle label="Safety net" on /></SafeCard>
           {site && <SafeCard id="sync" title="Sync check" body={live?.outOfSync.length ? `${live.outOfSync.length} file on live was changed outside git` : p.lastKnown === null ? "Not checked yet: no deploy or check of live on record" : "Live matches git"}>
-            {live?.outOfSync.length ? <ButtonLink href={`${base}/history${q}`} tone="amber">Look</ButtonLink> : p.lastKnown === null ? <span className="font-bold text-muted">Not checked</span> : <span className="font-bold text-[#0f6f6b]">All good</span>}
+            {live?.outOfSync.length ? <ButtonLink href={`${base}/history${q}`} tone="amber">Look</ButtonLink> : p.lastKnown === null ? <span className="font-medium text-muted">Not checked</span> : <span className="font-medium text-teal-ink">All good</span>}
           </SafeCard>}
-          {site && <SafeCard title="Site watch" body="Live site is up · checked 1 min ago"><span className="flex items-center gap-1.5 font-bold text-[#0f6f6b]"><Icon name="check" /> Up</span></SafeCard>}
+          {site && <SafeCard title="Site watch" body="Live site is up · checked 1 min ago"><span className="flex items-center gap-1.5 font-medium text-teal-ink"><Icon name="check" /> Up</span></SafeCard>}
           {site && <SafeCard title="No-downtime switch" body={p.config.noDowntime ? "Updates swap in one step; Undo takes seconds" : "Off · set noDowntime: true in stagedirector.yml"}>
-            <span className={`font-bold ${p.config.noDowntime ? "text-[#0f6f6b]" : "text-muted"}`}>{p.config.noDowntime ? "On" : "Off"}</span>
+            <span className={`font-medium ${p.config.noDowntime ? "text-teal-ink" : "text-muted"}`}>{p.config.noDowntime ? "On" : "Off"}</span>
           </SafeCard>}
           <SafeCard title="Quiet hours" body="No live updates Fri 5 pm – Mon 8 am"><Toggle label="Quiet hours" on={false} /></SafeCard>
         </div>
       </section>
 
       <section aria-labelledby="set-title" className="flex flex-col gap-3">
-        <Eyebrow><span id="set-title">SETTINGS</span></Eyebrow>
-        <ul className="overflow-hidden rounded-3xl bg-white shadow-[0_4px_16px_rgba(30,43,58,.06)]">
+        <Eyebrow><span id="set-title">Settings</span></Eyebrow>
+        <ul className="overflow-hidden rounded-xl bg-card border border-line">
           {[["Alerts", "Email"], ["People", "2"], ["Engine", "Running"]].map(([k, v]) => (
             <li key={k} className="border-t border-chip first:border-0">
               <button type="button" className="flex min-h-[60px] w-full items-center justify-between px-5 text-left">
-                <span className="text-lg font-bold">{k}</span><span className="text-muted">{v}</span>
+                <span className="text-lg font-medium">{k}</span><span className="text-muted">{v}</span>
               </button>
             </li>
           ))}
         </ul>
       </section>
-      <p className="text-center text-sm text-muted"><Link href="/banners" className="font-bold text-blue underline">See every banner style</Link></p>
+      <p className="text-center text-sm text-muted"><Link href="/banners" className="font-medium text-blue-fg underline">See every banner style</Link></p>
     </Page>
   );
 }
 
 function SafeCard({ id, title, body, children }: { id?: string; title: string; body: string; children: React.ReactNode }) {
   return (
-    <div id={id} className="flex flex-wrap items-center gap-3 rounded-3xl bg-white p-5 shadow-[0_4px_16px_rgba(30,43,58,.06)]">
-      <div className="min-w-[180px] flex-1"><h3 className="text-lg font-extrabold">{title}</h3><p className="text-[15px] text-muted">{body}</p></div>
+    <div id={id} className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-5 border border-line">
+      <div className="min-w-[180px] flex-1"><h3 className="text-lg font-semibold">{title}</h3><p className="text-[15px] text-muted">{body}</p></div>
       {children}
     </div>
   );
