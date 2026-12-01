@@ -135,6 +135,25 @@ describe("GitHub mode (fake GitHub)", () => {
     expect(fake.run(REPO, run.id).conclusion).toBe("success");
     expect(fake.onStage(REPO, "live")).toBe(sha(4));
     expect((await data.getProject(REPO))!.waiting).toEqual([]);
+    // Once it landed, the approval is used up: another release needs a new one.
+    expect(await data.currentApproval(REPO)).toBeNull();
+  });
+
+  it("a refused or failed release keeps the approval", async () => {
+    const { data } = await load();
+    expect((await data.performAction("owner", { repo: REPO, stageId: "live", action: "approve", commit: sha(4) })).ok).toBe(true);
+    expect((await data.performAction("owner", { repo: REPO, stageId: "live", action: "deploy", commit: sha(4) })).ok).toBe(true);
+    // The engine records a refused deploy as a deployment that ends in failure.
+    fake.repo(REPO).deployments.unshift({
+      id: 9001, sha: sha(4), ref: sha(4), environment: "live", task: "deploy", payload: {},
+      creator: { login: "owner" }, created_at: new Date(Date.now() + 1000).toISOString(),
+      statuses: [{ id: 9002, state: "failure", description: "Refused by the deploy command; nothing changed", created_at: new Date().toISOString() }],
+    } as never);
+    fake.finish(REPO, fake.latestRun(REPO)!.id, "failure");
+    expect(fake.onStage(REPO, "live")).not.toBe(sha(4));
+    expect((await data.currentApproval(REPO))?.commit).toBe(sha(4));
+    // The same approval lets the code owner press Release again.
+    expect((await data.performAction("owner", { repo: REPO, stageId: "live", action: "deploy", commit: sha(4) })).ok).toBe(true);
   });
 
   it("Claude asks, a person OKs; claude: can never answer", async () => {

@@ -40,8 +40,10 @@ function latestApprovalOf(records: { payload: Payload }[], stageId: string): App
   for (const r of records) {
     const e = r.payload.event;
     if (e.stageId !== stageId) continue;
-    // A push to the stage uses up the approval.
-    if (e.action === "push" && e.result !== "failed") return null;
+    // A push that landed uses up the approval. The dashboard records its own pushes as "queued"
+    // and never updates them, so with GitHub connected data.ts asks the stage's deployments
+    // whether the approved commit landed (a refused or failed release keeps the approval).
+    if (e.action === "push" && e.result === "passed") return null;
     if (e.action === "approve" && r.payload.approval) return r.payload.approval;
   }
   return null;
