@@ -129,6 +129,23 @@ on the site. Exit `0` only when the backup is stored off the host; print one lin
 `STAGEDIRECTOR_SNAPSHOT=<id>` naming it. Example (WordPress with UpdraftPlus to Backblaze):
 `scripts/deploy.sh backup {stage}` running `wp updraftplus backup --send-to-cloud`.
 
+## `tools.copyLiveToStaging` (Copy live to staging)
+
+Brings live's content (new posts, users, media) into the staging stage, started by the toolbox's
+**Copy live to staging** (`action: copy-live`). The dashboard sends it to the stage just before the last one.
+The workflow refuses it on the first or last stage, on a stage whose `pushers` is not `developers`, on a
+pinned stage, and when the command is missing. Same who-may rule as a deploy to that stage; no approval.
+
+The command must:
+- **never write to live** (read it only);
+- keep work that exists only on staging, or refuse and list the conflicts;
+- back up the stage first and print `STAGEDIRECTOR_BACKUP=<id>`;
+- exit `0` only when nothing that was on staging was lost, `2` if it refused before changing anything,
+  anything else if it failed or found a loss (the backup id is shown; there is no automatic rollback).
+
+After exit `0` the workflow clears the cache and runs the stage's smoke test. Example (WordPress, a merge that
+never replaces staging's database): Maria's Place `scripts/copy-live-to-staging.sh --apply --uploads`.
+
 ## `tools.clearCache`
 
 Clears the stage's caches (`STAGEDIRECTOR_STAGE`). Idempotent. Failure is reported

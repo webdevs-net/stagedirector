@@ -40,7 +40,7 @@ on:
         required: true
         type: choice
         default: deploy
-        options: [deploy, rollback, pin, unpin, clear-cache, snapshot]
+        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live]
       requested_by:
         description: Who asked (GitHub login, or claude:<login> for an AI session acting for a person)
         required: true

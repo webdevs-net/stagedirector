@@ -287,7 +287,7 @@ export { repoToSlug, RUN_STEPS };
 
 // ---- Runs (mock). The data layer replaces these with GitHub workflow-run polling. ----
 
-export type RunKind = "update" | "put-live" | "undo" | "clear-cache" | "snapshot";
+export type RunKind = "update" | "put-live" | "undo" | "clear-cache" | "snapshot" | "copy-live";
 
 export interface ActiveRun {
   id: string;
@@ -353,7 +353,7 @@ export async function startRun(repo: string, stageId: string, kind: RunKind): Pr
     kind,
     startedAt: Date.now(),
     step: 0,
-    steps: kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "snapshot" ? ["Starting the backup", "Copying files and database", "Sending to cloud storage"] : RUN_STEPS,
+    steps: kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "snapshot" ? ["Starting the backup", "Copying files and database", "Sending to cloud storage"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : RUN_STEPS,
     progress: 0,
     state: "running",
     finishedAt: null,

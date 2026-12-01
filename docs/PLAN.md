@@ -1,6 +1,8 @@
 # Plan notes
 
 ## Shared type changes (src/lib/types.ts)
+
+- 2026-12-01 (copy live): `ActivityEvent.action` and `ActivityRequest.wants` gain `"copy-live"` (Copy live to staging tile, `tools.copyLiveToStaging`).
 - 2026-11-23 — Apps (Loquio): `ProjectConfig.type?: "site" | "app"` (wording, site-only tools hidden),
   `ProjectConfig.host?: "none"` (workflow loads no SSH key, joins no tailnet), `ProjectConfig.timeoutMinutes?`
   (deploy job limit, 5–360, default 45), and `StageStatus.version?: string | null` (the `v*` tag on the stage's

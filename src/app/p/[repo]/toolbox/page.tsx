@@ -18,11 +18,13 @@ const ICONS = {
 export default async function ToolboxPage({ params, searchParams }: PageProps) {
   const { project: p, base, q } = await loadProject(params, searchParams);
   const live = p.stages[p.stages.length - 1];
+  // Copy live to staging runs on the stage just before live (staging), never on live itself.
+  const staging = p.config.stages.length > 2 ? p.config.stages[p.config.stages.length - 2] : null;
   const site = wording(p.config).siteTools;
   const tiles = [
     { t: "Clear cache", d: "Show the newest version", on: !!p.config.tools?.clearCache, icon: ICONS.cache, kind: "clear-cache" as const },
     { t: "Save a backup", d: "Whole site, right now", on: site && !!p.config.tools?.snapshot, icon: ICONS.backup, kind: "snapshot" as const },
-    { t: "Copy live to staging", d: "Real pages and photos", on: site && p.config.stages.length > 2, icon: ICONS.copy },
+    { t: "Copy live to staging", d: "New posts and users, keeps staging edits", on: site && !!staging && !!p.config.tools?.copyLiveToStaging, icon: ICONS.copy, kind: "copy-live" as const, stageId: staging?.id },
     { t: "Update plugins", d: "Staging first, then live", on: p.config.kind?.startsWith("WordPress") ?? false, badge: 3, icon: ICONS.plugin },
   ].filter((x) => x.on);
 
@@ -35,7 +37,7 @@ export default async function ToolboxPage({ params, searchParams }: PageProps) {
         <Eyebrow><span id="do-title">DO SOMETHING</span></Eyebrow>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {tiles.map((x) => (
-            <ToolTile key={x.t} repo={p.repo} stageId={p.config.stages[p.config.stages.length - 1].id} kind={x.kind} title={x.t} detail={x.d} icon={x.icon} badge={x.badge} />
+            <ToolTile key={x.t} repo={p.repo} stageId={("stageId" in x && x.stageId) || p.config.stages[p.config.stages.length - 1].id} kind={x.kind} title={x.t} detail={x.d} icon={x.icon} badge={x.badge} />
           ))}
         </div>
       </section>
