@@ -167,3 +167,18 @@ describe("Save a backup (snapshot)", () => {
     expect(decide({ config: withSnap, stageId: "live", action: "snapshot", actor: "claude:ryan", role: "code-owner" })).toEqual({ allowed: true, recordAs: "request" });
   });
 });
+
+describe("copy live to staging", () => {
+  const withCopy: ProjectConfig = { ...config, tools: { ...config.tools, copyLiveToStaging: "scripts/copy-live-to-staging.sh --apply" } };
+  const base = { action: "copy-live" as const, actor: "dev", role: "developer" as const };
+  it("runs on the staging stage for a developer when the command exists", () => {
+    expect(decide({ ...base, config: withCopy, stageId: "staging" })).toEqual({ allowed: true, recordAs: "action" });
+  });
+  it("never runs on live or the first stage, without the command, or while pinned", () => {
+    expect(decide({ ...base, config: withCopy, stageId: "live", role: "code-owner", actor: "ryan" }).allowed).toBe(false);
+    expect(decide({ ...base, config: withCopy, stageId: "local", role: "code-owner", actor: "ryan" }).allowed).toBe(false);
+    expect(decide({ ...base, config, stageId: "staging" }).allowed).toBe(false);
+    expect(decide({ ...base, config: withCopy, stageId: "staging", pinned: true }).allowed).toBe(false);
+    expect(decide({ ...base, config: withCopy, stageId: "staging", role: "viewer", actor: "v" }).allowed).toBe(false);
+  });
+});
