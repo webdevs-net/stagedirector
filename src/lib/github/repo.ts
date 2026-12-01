@@ -536,7 +536,8 @@ export function failureText(job: string, message: string | null, step: string | 
       return "GitHub did not start the run: the account's Actions billing is blocked (failed payment or spending limit). Nothing changed.";
     }
     // A refusal over work only on the stage lists its files at the end (src/lib/unsavedWork.ts): keep them all.
-    const keep = /has work that is not in .*Files: /.test(message) ? 4000 : 240;
+    // A deploy refusal carries the deploy command's own reason (src/lib/refusal.ts): keep it whole.
+    const keep = /has work that is not in .*Files: /.test(message) ? 4000 : /^Refused before changing anything on /.test(message) ? 1000 : 240;
     return `${job}: ${message.split("\n")[0].slice(0, keep)}`;
   }
   return step ? `${job}: the step "${step}" failed.` : null;

@@ -301,7 +301,10 @@ export interface ActiveRun {
   step: number;           // index into RUN_STEPS
   steps: string[];
   progress: number;       // 0..100
-  state: "running" | "passed" | "failed" | "stopped";
+  /** "refused": stopped before it changed anything on the stage (src/lib/refusal.ts); not a failure to undo. */
+  state: "running" | "passed" | "failed" | "stopped" | "refused";
+  /** For a refused run: the reason in the run's own words, when its log gives one. */
+  refusedReason?: string | null;
   finishedAt: number | null;
   /** GitHub Actions run id (GitHub mode only). */
   runId?: number;

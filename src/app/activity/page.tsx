@@ -3,6 +3,8 @@ import { BackLink, Chevron, Page } from "@/components/ui";
 import { filterFromParams, toParams } from "@/lib/activity";
 import { getAllActivity, listProjects } from "@/lib/data";
 import type { ActivityEvent } from "@/lib/types";
+import { isRefusedNote } from "@/lib/refusal";
+import { resultDot } from "@/lib/runResult";
 
 const ACTIONS: ActivityEvent["action"][] = ["push", "approve", "undo", "stop", "pin", "unpin", "request", "decline", "clear-cache", "snapshot", "copy-live", "check"];
 const RESULTS = ["passed", "failed", "stopped", "undone", "queued", "running"];
@@ -74,12 +76,12 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           <li key={`${e.repo}-${e.id}`}>
             <details className="rounded-xl bg-card border border-line">
               <summary className="flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-                <span className={`h-3 w-3 rounded-full ${e.result === "failed" || e.result === "undone" ? "bg-red-dot" : e.result === "stopped" ? "bg-amber-dot" : "bg-teal-dot"}`} aria-hidden="true" />
+                <span className={`h-3 w-3 rounded-full ${resultDot(e)}`} aria-hidden="true" />
                 <span className="min-w-[150px] text-sm text-muted">{new Date(e.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Los_Angeles" })}</span>
                 {!one && <span className="font-semibold">{e.project}</span>}
                 <span className="font-medium">{e.action}{e.stageId ? ` · ${e.stageId}` : ""}</span>
                 <span className="text-soft">{who(e.actor)}</span>
-                {e.result && <span className="text-sm font-medium text-muted">{e.result}</span>}
+                {e.result && <span className="text-sm font-medium text-muted">{e.result === "failed" && isRefusedNote(e.note) ? "refused" : e.result}</span>}
                 <span className="ml-auto"><Chevron /></span>
               </summary>
               <div className="flex flex-col gap-1 px-4 pb-4 text-[15px] text-soft">

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { ActiveRun } from "@/lib/data";
 import { repoToSlug } from "@/lib/shared";
 import { Icon } from "../ui";
+import { refusedTitle } from "@/lib/refusal";
 import { waitingText } from "./waiting";
 import { useRuns } from "./RunsProvider";
 
@@ -15,8 +16,10 @@ function elapsed(r: ActiveRun, now: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export function runTitle(r: ActiveRun) {
+/** Headline for a run; `short` for the minimised pill. */
+export function runTitle(r: ActiveRun, short = false) {
   if (r.state === "passed") return r.kind === "clear-cache" ? "Cache cleared" : r.kind === "snapshot" ? "Backup saved" : r.kind === "copy-live" ? `Live copied into ${r.stageName}` : `${r.stageName} updated`;
+  if (r.state === "refused") return refusedTitle(r.kind, r.stageName, short);
   if (r.state === "failed") return "Something went wrong — undone";
   if (r.state === "stopped") return "Stopped — nothing changed";
   return `${VERB[r.kind]} ${r.stageName.toLowerCase()}…`;
@@ -56,22 +59,23 @@ export function RunWindow() {
         const done = r.state !== "running";
         const ok = r.state === "passed";
         const bad = r.state === "failed";
-        const tone = !done ? "bg-card" : ok ? "bg-teal-soft" : bad ? "bg-red-soft" : "bg-chip";
+        const refused = r.state === "refused";
+        const tone = !done ? "bg-card" : ok ? "bg-teal-soft" : bad ? "bg-red-soft" : refused ? "bg-amber-soft" : "bg-chip";
         const base = `/p/${repoToSlug(r.repo)}`;
         if (isMini(r.id)) {
           return (
             <button key={r.id} type="button" onClick={() => setMini({ ...mini, [r.id]: false })}
               className={`ml-auto flex min-h-11 items-center gap-2.5 rounded-full px-5 font-semibold shadow-lg border border-line ${tone}`}>
               {!done && <span className="run-dot h-2.5 w-2.5 rounded-full bg-blue" aria-hidden="true" />}
-              <span>{r.projectName} · {done ? runTitle(r) : `${r.progress}%`}</span>
+              <span>{r.projectName} · {done ? runTitle(r, true) : `${r.progress}%`}</span>
             </button>
           );
         }
         return (
           <section key={r.id} aria-label={`${r.projectName} run`} className={`flex flex-col gap-3 rounded-t-[24px] p-5 shadow-[0_12px_40px_rgba(30,43,58,.22)] sm:rounded-xl ${tone}`}>
             <div className="flex items-start gap-3">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${!done ? "bg-blue" : ok ? "bg-teal" : bad ? "bg-red-dot" : "bg-muted"}`}>
-                <Icon name={ok ? "check" : bad ? "alert" : "refresh"} className={!done ? "run-spin" : ""} />
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${!done ? "bg-blue" : ok ? "bg-teal" : bad ? "bg-red-dot" : refused ? "bg-amber" : "bg-muted"}`}>
+                <Icon name={ok ? "check" : bad || refused ? "alert" : "refresh"} className={!done ? "run-spin" : ""} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-muted">{r.projectName}</p>
@@ -90,6 +94,7 @@ export function RunWindow() {
                 </div>
               </>
             )}
+            {refused && <p className="text-soft">{r.refusedReason ? `${r.refusedReason} ` : ""}Nothing on {r.stageName.toLowerCase()} changed.</p>}
             {done && <p aria-live="polite" className="text-soft">Took {elapsed(r, now)}.</p>}
             {stopErr[r.id] && <p role="alert" className="font-medium text-red-fg">{stopErr[r.id]}</p>}
             <div className="flex flex-wrap gap-2">

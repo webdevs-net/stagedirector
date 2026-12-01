@@ -622,6 +622,10 @@ jobs:
                 exit 1
               fi
               set_status "$DEP_ID" failure "Refused by the deploy command; nothing changed"
+              # The dashboard reads this annotation (src/lib/refusal.ts): keep "Refused before changing anything on <stage>".
+              REASON="$( { grep -E '^ERROR:' "$LOG" || true; } | tail -1 | tr -d '\r' | sed -E 's/^ERROR:[[:space:]]*//' | cut -c1-900)"
+              MSG="Refused before changing anything on $STAGE${REASON:+: $REASON}"
+              echo "::error title=Deploy refused::${MSG//%/%25}"
               say "Deploy command refused (exit 2). Nothing on $STAGE changed."; exit 1
             fi
             if [ "$RC" -eq 0 ] && smoke; then

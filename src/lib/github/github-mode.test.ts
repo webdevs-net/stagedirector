@@ -56,6 +56,24 @@ describe("GitHub mode (fake GitHub)", () => {
     expect((await data.getProjects()).map((x) => x.repo)).toEqual([REPO]);
   });
 
+  it("a deploy its command refuses reads as refused, from the annotation, without downloading the log", async () => {
+    const { data, runs } = await load();
+    await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) });
+    const run = fake.latestRun(REPO)!;
+    for (let i = 0; i < 9; i++) fake.step(REPO, run.id);
+    fake.finish(REPO, run.id, "failure", "STAGING has server edits that are not in git. Put those edits in git first.");
+    runs.forgetRuns(REPO);
+    fake.requests.length = 0;
+    const a = (await runs.activeRuns()).find((x) => x.runId === run.id)!;
+    expect(a.state).toBe("refused");
+    expect(a.refusedReason).toBe("STAGING has server edits that are not in git. Put those edits in git first.");
+    expect(a.step).toBe(0);
+    expect(fake.requests.some((r) => r.endsWith("/annotations"))).toBe(true);
+    expect(fake.requests.some((r) => r.endsWith("/logs"))).toBe(false);
+    const ev = (await data.getActivity(REPO)).find((e) => e.runId === run.id)!;
+    expect(ev.note).toBe("Refused before changing anything: STAGING has server edits that are not in git. Put those edits in git first.");
+  });
+
   it("a developer updates staging: dispatch, live progress, success, log", async () => {
     const { data, runs } = await load();
     const r = await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) });
