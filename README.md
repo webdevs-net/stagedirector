@@ -82,7 +82,7 @@ Before anything reaches visitors, Stage Director shows the list of changes, warn
 
 > *A progress bar you can actually read.*
 
-Checking what's changing → saving a backup → copying files → making sure the site still loads. Leave the page if you like: a small window follows you around with the progress and a **Stop** button. While a run is going, the project dims so nobody starts a second one by mistake.
+Checking what changed → saving a backup → copying files → making sure the site still loads. Leave the page if you like: a small window follows you around with the progress and a **Stop** button. While a run is going, the project dims so nobody starts a second one by mistake.
 
 <table>
 <tr>
