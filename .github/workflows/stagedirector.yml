@@ -8,7 +8,7 @@
 #
 # What it does
 #   push to the config branch          -> deploys the first stage with `trigger: auto`
-#   workflow_dispatch (from dashboard) -> deploy | rollback | pin | unpin | clear-cache | snapshot
+#   workflow_dispatch (from dashboard) -> deploy | rollback | pin | unpin | clear-cache | snapshot | copy-live
 #
 # Locks, in order (any one refuses the run; see engine/contract.md "Live gate"):
 #   1. Policy comes from stagedirector.yml on the DEFAULT branch, never from the commit
@@ -49,7 +49,7 @@ on:
         required: false
         type: string
       action:
-        description: deploy | rollback | pin | unpin | clear-cache | snapshot. Empty on push.
+        description: deploy | rollback | pin | unpin | clear-cache | snapshot | copy-live. Empty on push.
         required: false
         type: string
       requested_by:
@@ -139,7 +139,7 @@ jobs:
           fi
           [[ "$STAGE" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || fail "Stage id '$STAGE' is not valid."
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "commit must be a full 40-character lowercase SHA."
-          case "$ACTION" in deploy|rollback|pin|unpin|clear-cache|snapshot) ;; *) fail "Unknown action '$ACTION'." ;; esac
+          case "$ACTION" in deploy|rollback|pin|unpin|clear-cache|snapshot|copy-live) ;; *) fail "Unknown action '$ACTION'." ;; esac
           [[ "$REQUESTED_BY" =~ ^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$ ]] || fail "requested_by '$REQUESTED_BY' is not valid."
           git cat-file -e "$COMMIT^{commit}" 2>/dev/null || git fetch -q origin "$COMMIT" 2>/dev/null || true
           git cat-file -e "$COMMIT^{commit}" 2>/dev/null || fail "Commit $COMMIT is not in this repository."
@@ -156,8 +156,14 @@ jobs:
             rollback) [ -n "$(jq -r '.rollback // empty' <<<"$S")" ] || fail "Stage '$STAGE' has no rollback command." ;;
             clear-cache) [ -n "$(jq -r '.tools.clearCache // empty' "$CFG")" ] || fail "No tools.clearCache command." ;;
             snapshot) [ -n "$(jq -r '.tools.snapshot // empty' "$CFG")" ] || fail "No tools.snapshot command (backup) in stagedirector.yml." ;;
+            copy-live)
+              # Copy live to staging: only into a middle stage (never the first or the last/live one),
+              # only one whose pushers are developers, and only when the project has the command.
+              [ -n "$(jq -r '.tools.copyLiveToStaging // empty' "$CFG")" ] || fail "No tools.copyLiveToStaging command in stagedirector.yml."
+              [ "$IDX" != "$LAST_IDX" ] && [ "$IDX" != 0 ] || fail "Copy live to staging only runs on a staging stage, never on '$STAGE'."
+              [ "$PUSHERS" = developers ] || fail "Copy live to staging needs a stage with pushers: developers ('$STAGE' has $PUSHERS)." ;;
           esac
-          case "$ACTION" in deploy|rollback|clear-cache|snapshot) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label: the label of one of your own runners (or github to opt in to GitHub's machines)." ;; esac
+          case "$ACTION" in deploy|rollback|clear-cache|snapshot|copy-live) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label: the label of one of your own runners (or github to opt in to GitHub's machines)." ;; esac
 
           # ---- who may act -------------------------------------------------------------
           codeowners() { # logins on the last "*" line of CODEOWNERS on the default branch; teams expanded
@@ -438,6 +444,7 @@ jobs:
           ROLLBACK_CMD="$(jq -r '.rollback // empty' <<<"$STAGE_JSON")"
           CLEAR_CMD="$(jq -r '.clearCache // empty' <<<"$TOOLS_JSON")"
           SNAPSHOT_CMD="$(jq -r '.snapshot // empty' <<<"$TOOLS_JSON")"
+          COPY_LIVE_CMD="$(jq -r '.copyLiveToStaging // empty' <<<"$TOOLS_JSON")"
           export STAGEDIRECTOR=1 STAGEDIRECTOR_STAGE="$STAGE" STAGEDIRECTOR_COMMIT="$COMMIT" \
                  STAGEDIRECTOR_ACTOR="$ACTOR" STAGEDIRECTOR_REQUESTED_BY="$REQUESTED_BY" STAGEDIRECTOR_RUN_URL="$RUN_URL" \
                  STAGEDIRECTOR_NO_DOWNTIME="${NO_DOWNTIME:-0}"
@@ -506,6 +513,23 @@ jobs:
             SNAP_ID="$( { grep -o '^STAGEDIRECTOR_SNAPSHOT=[A-Za-z0-9._:-]*' "$LOG" || true; } | tail -1 | cut -d= -f2)"
             if [ "$RC" -eq 0 ]; then say "Backup of $STAGE saved${SNAP_ID:+ ($SNAP_ID)}."; else say "Backup of $STAGE FAILED (exit $RC). Nothing on the site changed."; fi
             exit "$RC"
+            ;;
+
+          copy-live)
+            # Bring live's content into this staging stage. The command must never write to live, must back up
+            # the stage first (STAGEDIRECTOR_BACKUP=<id>) and must exit 1 if anything already on staging was lost.
+            [ -n "$COPY_LIVE_CMD" ] || { say "No copyLiveToStaging command."; exit 1; }
+            run_cmd copy-live "$(fill "$COPY_LIVE_CMD" "")"; RC=$?
+            BACKUP="$( { grep -o '^STAGEDIRECTOR_BACKUP=[A-Za-z0-9._:-]*' "$LOG" || true; } | tail -1 | cut -d= -f2)"
+            grep -E '^(apply|plan):|^LOSSES:|^  conflict|^Staging before' "$LOG" >> "$GITHUB_STEP_SUMMARY" || true
+            if [ "$RC" -ne 0 ]; then
+              case "$RC" in 2) say "Copy live to $STAGE refused; nothing changed." ;;
+                *) say "Copy live to $STAGE FAILED (exit $RC)${BACKUP:+. Backup of $STAGE before the copy: $BACKUP}." ;; esac
+              exit "$RC"
+            fi
+            clear_cache
+            if smoke; then say "Copied live to $STAGE${BACKUP:+ (backup before the copy: $BACKUP)}."; exit 0; fi
+            say "Copied live to $STAGE, but the smoke test FAILED${BACKUP:+. Backup before the copy: $BACKUP}."; exit 1
             ;;
 
           clear-cache)
