@@ -27,22 +27,22 @@ export function StagingCard({ name, branch, url, running, behindBy, commit, depl
   const never = !running && !commit;
   const tone = running ? "busy" : never || behindBy > 0 || pinned ? "behind" : "ok";
   const t = {
-    ok: { bg: "bg-teal-soft", eyebrow: "text-[#0f6f6b]", ink: "text-teal-ink" },
-    behind: { bg: "bg-amber-soft", eyebrow: "text-[#7a4800]", ink: "text-[#7a4800]" },
-    busy: { bg: "bg-blue-soft", eyebrow: "text-[#1f4f94]", ink: "text-[#1f4f94]" },
+    ok: { bg: "bg-teal-soft", eyebrow: "text-teal-ink", ink: "text-teal-ink" },
+    behind: { bg: "bg-amber-soft", eyebrow: "text-amber-ink", ink: "text-amber-ink" },
+    busy: { bg: "bg-blue-soft", eyebrow: "text-blue-ink", ink: "text-blue-ink" },
   }[tone];
   return (
-    <div className={`flex flex-col gap-1.5 rounded-3xl p-5 ${t.bg}`}>
-      <span className={`text-sm font-extrabold tracking-wider ${t.eyebrow}`}>{name.toUpperCase()}</span>
+    <div className={`flex flex-col gap-1.5 rounded-xl p-5 ${t.bg}`}>
+      <span className={`text-sm font-medium ${t.eyebrow}`}>{name}</span>
       {running ? (
         <>
-          <span className="text-xl font-extrabold">{runningHeadline(running, branch)}</span>
+          <span className="text-xl font-semibold">{runningHeadline(running, branch)}</span>
           <span className={`text-[15px] ${t.ink}`}>{runningDetail(running)}</span>
           <span className="text-sm text-muted">Last push through Stage Director: {label ?? "none"} · {timeAgo(deployedAt)}</span>
         </>
       ) : (
         <>
-          <span className="text-xl font-extrabold">{never ? "Not deployed yet" : behindBy === 0 ? `Up to date with ${branch}` : `${behindBy} behind ${branch}`}</span>
+          <span className="text-xl font-semibold">{never ? "Not deployed yet" : behindBy === 0 ? `Up to date with ${branch}` : `${behindBy} behind ${branch}`}</span>
           <span className={`text-[15px] ${t.ink}`}>{never ? "No update has finished here through Stage Director" : `${label ? `${label} · ` : ""}Updated ${timeAgo(deployedAt)}`}</span>
         </>
       )}

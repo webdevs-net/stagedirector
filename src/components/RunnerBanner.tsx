@@ -16,11 +16,15 @@ export function RunnerBanner({ health, stages }: { health: Record<string, Runner
         <Banner
           key={h.label}
           kind="sync"
-          title={`The runner on ${h.label} is offline. Updates will wait until it's back.`}
+          title={
+            h.names.length
+              ? `The runner on ${h.label} is offline. Updates will wait until it's back.`
+              : `No runner has the label “${h.label}”. Updates for it will wait in the queue until one is set up.`
+          }
           detail={
             <>
               Affects {stages.filter((s) => s.runner === h.label).map((s) => s.name).join(", ")}{sinceText(h.offlineSince)}. Buttons for those stages will say so instead of starting.{" "}
-              <a href="https://github.com/webdevs-net/stagedirector/blob/main/engine/runner/README.md#when-the-runner-is-offline" target="_blank" rel="noreferrer" className="font-bold text-blue underline">How to bring it back</a>
+              <a href="https://github.com/webdevs-net/stagedirector/blob/main/engine/runner/README.md#when-the-runner-is-offline" target="_blank" rel="noreferrer" className="font-medium text-blue-fg underline">How to bring it back</a>
             </>
           }
         />
@@ -50,8 +54,8 @@ export function RunnersPanel({ reports, showProject = true }: { reports: Project
       {warnings.length > 0 && (
         <ul className="flex flex-col gap-1.5" aria-label="Runner warnings">
           {warnings.map((w, i) => (
-            <li key={i} role="alert" className="rounded-2xl bg-amber-soft px-3.5 py-2.5 text-[15px]">
-              {showProject && <span className="font-bold">{w.project}: </span>}
+            <li key={i} role="alert" className="rounded-lg bg-amber-soft px-3.5 py-2.5 text-[15px]">
+              {showProject && <span className="font-medium">{w.project}: </span>}
               {w.text}
             </li>
           ))}
@@ -66,7 +70,7 @@ export function RunnersPanel({ reports, showProject = true }: { reports: Project
               <li key={r.name} className="flex flex-wrap items-center gap-2.5">
                 <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${STATE_DOT[state]}`} />
                 <span>
-                  Runner <span className="font-bold">{r.name}</span> · {state}
+                  Runner <span className="font-medium">{r.name}</span> · {state}
                   {showProject ? ` · ${usedBy.join(", ")}` : ""}
                 </span>
                 <span className="flex flex-wrap gap-1">

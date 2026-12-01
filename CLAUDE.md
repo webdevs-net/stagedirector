@@ -35,7 +35,7 @@ Tailwind) on top of self-hosted GitHub Actions runners.
 - Branches: `dev` for everyday work, `main` by pull request only (checks must pass), `live` by pull request only. Nobody pushes to `live` directly. Never force-push or delete these branches.
 
 ## Look
-Cool palette from the mockups: background #f2f6fa, text #1e2b3a, muted #5a6b7d, teal #0f8f8a / #dff5f3, blue #2563b8 / #e8f1fd, amber only for warnings. Nunito. Big rounded buttons (≥52px), details folded until opened.
+Cool palette from the mockups: background #f2f6fa, text #1e2b3a, muted #5a6b7d, teal #0f8f8a / #dff5f3, blue #2563b8 / #e8f1fd, amber only for warnings. All colours are tokens in `src/app/globals.css` with a dark set (follows the system setting); use the tokens (`bg-card`, `text-teal-fg`, `bg-track` ...), not hex or `bg-white`. Type: IBM Plex Sans (400/500/600, no extra-bold), IBM Plex Mono for commits, branches and run numbers. Calm and quiet: 12px corners on cards, 8px on buttons, 1px hairline borders instead of shadows, tint only where something needs action, sentence-case labels (no letter-spaced capitals). Buttons ≥44px tall, details folded until opened. References behind this look: GitHub Actions run page, Webflow deployments, Linear lists.
 
 ## Brand & design system
 - Approved by the owner (2026-11-20): concept B as the logo, concept D as the favicon/app icon.
