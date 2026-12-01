@@ -121,8 +121,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             </p>
           ) : w.isApp ? (
             <BuildFromTag repo={p.repo} stageId={middle.id} stageName={middle.name} tags={tags} current={st(middle.id)?.commit ?? null} />
-          ) : st(middle.id)?.commit && (st(middle.id)?.behindBy ?? 0) === 0 && !midRunning ? null : (
-            <UpdateStagingButton repo={p.repo} stageId={middle.id} label={`Update ${middle.name.toLowerCase()} from the ${p.config.branch} branch`} />
+          ) : (
+            <UpdateStagingButton repo={p.repo} stageId={middle.id} label={`Update ${middle.name.toLowerCase()} from the ${p.config.branch} branch`}
+              quiet={!!st(middle.id)?.commit && (st(middle.id)?.behindBy ?? 0) === 0 && !midRunning} />
           )}
         </Card>
         </RunOverlay>
