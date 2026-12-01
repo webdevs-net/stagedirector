@@ -75,6 +75,21 @@ export async function pinRefExists(gh: Octokit, repo: string, stageId: string): 
   }
 }
 
+/**
+ * A person's OK to replace work that exists only on a stage (edits made on its server, or a branch
+ * put there), for one deploy of exactly `commit`. The workflow reads and deletes it (one-shot) and
+ * never honours it on the last stage. See engine/contract.md "Overwrite OK".
+ */
+export async function setOverwriteRef(gh: Octokit, repo: string, stageId: string, commit: string): Promise<void> {
+  const ref = `stagedirector/overwrite/${stageId}`;
+  try {
+    await gh.rest.git.updateRef({ ...splitRepo(repo), ref, sha: commit, force: true });
+  } catch (e) {
+    if ((e as { status?: number }).status !== 422 && (e as { status?: number }).status !== 404) throw e;
+    await gh.rest.git.createRef({ ...splitRepo(repo), ref: `refs/${ref}`, sha: commit });
+  }
+}
+
 /** The default branch, from the local copy's HEAD (set at first fetch), else the API. */
 async function defaultBranchName(gh: Octokit, repo: string, lg: LocalGit): Promise<string | null> {
   return lg.defaultBranch();
@@ -520,7 +535,9 @@ export function failureText(job: string, message: string | null, step: string | 
     if (/payments have failed|spending limit/i.test(message)) {
       return "GitHub did not start the run: the account's Actions billing is blocked (failed payment or spending limit). Nothing changed.";
     }
-    return `${job}: ${message.split("\n")[0].slice(0, 240)}`;
+    // A refusal over work only on the stage lists its files at the end (src/lib/unsavedWork.ts): keep them all.
+    const keep = /has work that is not in .*Files: /.test(message) ? 4000 : 240;
+    return `${job}: ${message.split("\n")[0].slice(0, keep)}`;
   }
   return step ? `${job}: the step "${step}" failed.` : null;
 }

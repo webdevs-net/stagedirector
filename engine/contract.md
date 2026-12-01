@@ -68,6 +68,27 @@ tools are hidden. The dashboard shows the `v*` tag on each stage's commit.
 | `2` | refused before touching the host (a rule failed, bad input, unreachable host) | marks the deployment `failure`; no rollback |
 | anything else | failed, the host may be changed | Safety net: runs `rollback` with the backup id if one was printed, marks the deployment `failure` (rolled back) or `error` (could not roll back) |
 
+## Work only on the stage (Overwrite OK)
+
+Before replacing files on a stage that is not the last one, a deploy command should check for work
+that exists only there and is not in `STAGEDIRECTOR_COMMIT`: files edited on the server by hand, or a
+commit from another branch that was put on the stage. If it finds any, it refuses (exit `2`, nothing
+changed) and prints:
+
+```
+STAGEDIRECTOR_REFUSED=unsaved-work
+STAGEDIRECTOR_UNSAVED=<path>      # one per file edited on the server
+STAGEDIRECTOR_UNMERGED=<path>     # one per file from a commit this one does not include
+```
+
+The workflow turns that into a failure annotation titled "Stage has work not in git"; the dashboard
+shows an amber banner listing the files with an **Overwrite anyway** button. That button (a person
+only, never a Claude session) writes `refs/stagedirector/overwrite/<stage>` at the commit and starts
+the deploy again. The workflow deletes that ref as it reads it (it counts once), honours it only for
+that exact commit and never on the last stage, and then runs the deploy command with
+`STAGEDIRECTOR_OVERWRITE=1`. The command goes ahead and backs up what it replaces as usual.
+Example: `scripts/deploy.sh` in netdevs-net/mariasplace.
+
 ## Backup id
 
 `deploy` prints one line, exactly:

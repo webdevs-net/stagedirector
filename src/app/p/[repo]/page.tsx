@@ -15,6 +15,8 @@ import { PreviewToggle } from "@/components/PreviewToggle";
 import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
 import { getActivity, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
+import { unsavedWorkOf } from "@/lib/unsavedWork";
+import { UnsavedWorkBanner } from "@/components/UnsavedWorkBanner";
 import { BuildFromTag } from "@/components/BuildFromTag";
 import { commitLabel, wording } from "@/lib/wording";
 
@@ -68,7 +70,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         <RunnerBanner health={runnerHealth} stages={stages} />
         {p.busy && <Banner kind="busy" title={`${p.busy.by} is updating ${p.busy.stageId}`} detail="Other buttons wait until it's done · about 1 min" action={{ label: "Watch", href: `${base}/updating${q}` }} />}
         {failures.map((f) => (
-          <Banner key={f.id} kind="undid" title={`${stageNameOf(f.stageId)} ${verbOf(f)}`} detail={f.note && !f.note.startsWith("http") ? f.note : "The run on GitHub failed. Nothing new is on this stage."} action={{ label: "Why?", href: `${base}/history${q}` }} />
+          unsavedWorkOf(f.note) && f.stageId ? (
+            <UnsavedWorkBanner key={f.id} repo={p.repo} stageId={f.stageId} stageName={stageNameOf(f.stageId)} work={unsavedWorkOf(f.note)!} historyHref={`${base}/history${q}`}
+              canOverwrite={f.stageId !== last.id && (stages.find((s) => s.id === f.stageId)?.pushers === "code-owners" ? isOwner : viewer.role !== "viewer")} />
+          ) : (
+            <Banner key={f.id} kind="undid" title={`${stageNameOf(f.stageId)} ${verbOf(f)}`} detail={f.note && !f.note.startsWith("http") ? f.note : "The run on GitHub failed. Nothing new is on this stage."} action={{ label: "Why?", href: `${base}/history${q}` }} />
+          )
         ))}
         {p.extras.safetyNetUndid && <Banner kind="undid" title="Safety net undid an update" detail={p.extras.safetyNetUndid} action={{ label: "Why?", href: `${base}/history${q}` }} />}
         {w.siteTools && liveSync.length > 0 && <Banner kind="sync" title="Out of sync" detail={`Someone changed ${liveSync.length} file on the ${last.name.toLowerCase()} directly`} action={{ label: "Look", href: `${base}/toolbox${q}#sync` }} />}
