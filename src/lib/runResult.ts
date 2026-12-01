@@ -2,7 +2,7 @@ import type { ActivityEvent, StageStatus } from "@/lib/types";
 import { isRefusedNote } from "./refusal";
 
 const VERB: Record<ActivityEvent["action"], string> = {
-  push: "updated", approve: "approved", pin: "pinned", unpin: "unpinned", undo: "put back", stop: "paused", request: "asked for review", decline: "request declined", "clear-cache": "cache cleared", snapshot: "backed up", "copy-live": "copied live into", check: "checked",
+  push: "updated", approve: "approved", pin: "pinned", unpin: "unpinned", undo: "put back", stop: "paused", request: "asked for review", decline: "request declined", "clear-cache": "cache cleared", snapshot: "backed up", "copy-live": "copied live into", "content-preview": "content previewed", "content-apply": "content pushed", check: "checked",
 };
 
 /** "updated", or what really happened when the run did not pass ("update failed", "updating"…). */

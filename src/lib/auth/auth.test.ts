@@ -182,3 +182,48 @@ describe("copy live to staging", () => {
     expect(decide({ ...base, config: withCopy, stageId: "staging", role: "viewer", actor: "v" }).allowed).toBe(false);
   });
 });
+
+describe("push content (preview, then apply)", () => {
+  const withPush: ProjectConfig = { ...config, tools: { ...config.tools, pushContent: { preview: "scripts/content-push.sh preview", apply: "scripts/content-push.sh apply" } } };
+  const NOW = Date.parse("2026-12-01T12:00:00Z");
+  const good = { runId: 7, stageId: "live", passed: true, at: "2026-12-01T11:00:00Z", export: "/home/u/content-sync/export-x.json", sha: "f".repeat(64), newest: true, applied: false };
+  const owner = { config: withPush, stageId: "live", action: "content-apply" as const, actor: "ryan", role: "code-owner" as const, now: NOW };
+
+  it("applies for a code owner on a fresh, passed, newest, unused preview", () => {
+    expect(decide({ ...owner, preview: good })).toEqual({ allowed: true, recordAs: "action" });
+  });
+  it("never applies without a preview", () => {
+    expect(decide({ ...owner }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: null }).allowed).toBe(false);
+  });
+  it("never applies a preview that failed, printed no export, is old, superseded or already used", () => {
+    expect(decide({ ...owner, preview: { ...good, passed: false } }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: { ...good, sha: null } }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: { ...good, export: null } }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: { ...good, at: "2026-11-29T11:00:00Z" } }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: { ...good, newest: false } }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: { ...good, applied: true } }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: { ...good, stageId: "staging" } }).allowed).toBe(false);
+  });
+  it("never lets a Claude session or a bot apply, not even as a request", () => {
+    expect(decide({ ...owner, actor: "claude:ryan", preview: good })).toMatchObject({ allowed: false });
+    expect(decide({ ...owner, actor: "stagedirector[bot]", preview: good })).toMatchObject({ allowed: false });
+    expect(decide({ ...owner, actor: "auto", preview: good })).toMatchObject({ allowed: false });
+  });
+  it("never lets a developer apply, nor apply while live is pinned", () => {
+    expect(decide({ ...owner, actor: "dev", role: "developer", preview: good }).allowed).toBe(false);
+    expect(decide({ ...owner, preview: good, pinned: true }).allowed).toBe(false);
+  });
+  it("runs only on the last stage and only with the commands", () => {
+    expect(decide({ ...owner, stageId: "staging", preview: { ...good, stageId: "staging" } }).allowed).toBe(false);
+    expect(decide({ ...owner, config, preview: good }).allowed).toBe(false);
+    expect(decide({ config: withPush, stageId: "staging", action: "content-preview", actor: "ryan", role: "code-owner" }).allowed).toBe(false);
+  });
+  it("preview: a code owner runs it; a Claude session asks; developers and viewers cannot", () => {
+    const pv = { config: withPush, stageId: "live", action: "content-preview" as const };
+    expect(decide({ ...pv, actor: "dev", role: "developer" }).allowed).toBe(false);
+    expect(decide({ ...pv, actor: "ryan", role: "code-owner" })).toEqual({ allowed: true, recordAs: "action" });
+    expect(decide({ ...pv, actor: "claude:dev", role: "developer" })).toEqual({ allowed: true, recordAs: "request" });
+    expect(decide({ ...pv, actor: "v", role: "viewer" }).allowed).toBe(false);
+  });
+});

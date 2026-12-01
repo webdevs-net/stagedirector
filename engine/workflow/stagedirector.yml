@@ -40,13 +40,17 @@ on:
         required: true
         type: choice
         default: deploy
-        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live]
+        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live, content-preview, content-apply]
       requested_by:
         description: Who asked (GitHub login, or claude:<login> for an AI session acting for a person)
         required: true
         type: string
       gate_runner:
         description: Where "Check rules" runs. github = GitHub-hosted (opt-in); anything else = your own runner labelled sd-gate
+        required: false
+        type: string
+      preview_run:
+        description: content-apply only. The content-preview run whose export a code owner applies
         required: false
         type: string
 
@@ -76,6 +80,7 @@ jobs:
       action: ${{ inputs.action }}
       requested_by: ${{ inputs.requested_by }}
       gate_runner: ${{ inputs.gate_runner }}
+      preview_run: ${{ inputs.preview_run }}
     # The stage environments' secrets (SSH key, Tailscale, basic auth, Cloudflare) stay in this
     # project's GitHub Environments; this hands them to the called jobs.
     secrets: inherit

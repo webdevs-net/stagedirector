@@ -19,7 +19,7 @@ export function RunDetails({ repo, stageId, stageName, demo, checkable }: { repo
   // Refused: Stage Director stopped while checking, before it changed anything (src/lib/refusal.ts).
   const refused = r?.state === "refused";
   // Checks after the update only for a run that really changed the stage.
-  const finished = !!r && (r.state === "passed" || r.state === "failed") && r.kind !== "clear-cache" && r.kind !== "snapshot" && r.kind !== "copy-live";
+  const finished = !!r && (r.state === "passed" || r.state === "failed") && r.kind !== "clear-cache" && r.kind !== "snapshot" && r.kind !== "copy-live" && r.kind !== "content-preview" && r.kind !== "content-apply";
   return (
     <>
     <section className="flex flex-col items-center gap-4 rounded-xl bg-card p-6 text-center border border-line sm:p-9">

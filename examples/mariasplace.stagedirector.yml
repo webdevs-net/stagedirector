@@ -44,5 +44,13 @@ checks: # run by the dashboard in the review step and after each run; results go
 tools:
   clearCache: scripts/clear-cache.sh
   syncCheck: scripts/deploy.sh drift
+  # Push content (pages and posts) from staging to live. Both run on the host `hostinger` (same server):
+  # preview = scripts/content-export.php in domains/mariasplace.com/public_html/staging, then
+  #           scripts/content-import.php --from=<export> (dry run) in domains/mariasplace.com/public_html;
+  # apply   = checks the export's sha256, then content-import.php --from=<export> --apply (backs up rows first).
+  # See engine/contract.md "tools.pushContent" for the lines each must print.
+  pushContent:
+    preview: scripts/content-push.sh preview
+    apply: scripts/content-push.sh apply
 liveTodo:
   - Repeat any Divi page edits made on staging

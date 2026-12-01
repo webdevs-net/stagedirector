@@ -14,6 +14,7 @@ import { refusalOfRun } from "./runs";
 import { refusalFromNote, refusalNote } from "@/lib/refusal";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
+import { parseContentPreview, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
 const FRESH_MS = 20_000;
@@ -166,6 +167,8 @@ export type ActionInput = {
   answers?: string;
   /** Deploy only: a person OK'd replacing work that exists only on this stage (not the last stage). */
   overwrite?: boolean;
+  /** content-apply only: the preview run the person looked at. */
+  previewRun?: number;
 };
 
 export type ActionResult =
@@ -180,6 +183,8 @@ const RUN_ACTIONS: Record<Exclude<StageAction, "approve" | "stop">, RunAction> =
   "clear-cache": "clear-cache",
   snapshot: "snapshot",
   "copy-live": "copy-live",
+  "content-preview": "content-preview",
+  "content-apply": "content-apply",
 };
 const EVENT_ACTION: Record<StageAction, ActivityEvent["action"]> = {
   deploy: "push",
@@ -189,6 +194,8 @@ const EVENT_ACTION: Record<StageAction, ActivityEvent["action"]> = {
   "clear-cache": "clear-cache",
   snapshot: "snapshot",
   "copy-live": "copy-live",
+  "content-preview": "content-preview",
+  "content-apply": "content-apply",
   stop: "stop",
   approve: "approve",
 };
@@ -229,6 +236,16 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
     return { ok: false, status: 400, error: "commit must be a full 40-character SHA" };
   }
 
+  // content-apply: the server finds the preview itself (from GitHub), never trusts the browser's view of it.
+  let preview: PreviewRef | null = null;
+  if (input.action === "content-apply") {
+    if (!gh) return { ok: false, status: 503, error: "GitHub is not connected (sample mode)" };
+    if (!input.previewRun) return { ok: false, status: 400, error: "Run a preview first; Apply only uses an export a preview showed" };
+    const found = await contentPreviewFresh(gh, input.repo, input.stageId);
+    preview = found?.ref.runId === input.previewRun ? found.ref : found ? { ...found.ref, runId: input.previewRun, newest: false } : null;
+    if (preview && preview.runId === found?.ref.runId) input = { ...input, commit: found.commit };
+  }
+
   const decision = decide({
     config,
     stageId: input.stageId,
@@ -239,6 +256,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
     previousStageCommit: prev?.commit ?? null,
     approval,
     pinned: stages[idx].pinned,
+    preview,
   });
   if (!decision.allowed) return { ok: false, status: 403, error: decision.reason };
 
@@ -262,7 +280,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   const codeOwnerStage = config.stages[idx].pushers === "code-owners";
   const personToken = codeOwnerStage ? await (authMod.currentGithubToken?.() ?? null) : null;
   const asPerson = personToken ? personOctokit(personToken) : !dashboardIsApp() ? gh : null;
-  if (codeOwnerStage && !asPerson && gh && (input.action === "approve" || input.action === "deploy" || input.action === "rollback")) {
+  if (codeOwnerStage && !asPerson && gh && (input.action === "approve" || input.action === "deploy" || input.action === "rollback" || input.action === "content-apply")) {
     return { ok: false, status: 401, error: `Sign out and in again so Stage Director can act as you on ${config.stages[idx].name} (GitHub only accepts it from you, not from the dashboard)` };
   }
 
@@ -295,7 +313,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   let commit = input.commit ?? stages[idx].commit;
   // A backup, a cache clear or a copy of live content does not move code, so it needs no record of what is on the stage:
   // the workflow only wants a commit to check out its scripts. Use the source branch's tip.
-  if (!commit && (input.action === "snapshot" || input.action === "clear-cache" || input.action === "copy-live")) {
+  if (!commit && (input.action === "snapshot" || input.action === "clear-cache" || input.action === "copy-live" || input.action === "content-preview")) {
     commit = (await gh.rest.repos.getBranch({ ...splitRepo(input.repo), branch: config.branch })).data.commit.sha;
   }
   if (!commit) return { ok: false, status: 400, error: "nothing on that stage yet" };
@@ -317,14 +335,47 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
       action: RUN_ACTIONS[input.action as keyof typeof RUN_ACTIONS],
       requestedBy: actor,
       gateRunner: config.gateRunner,
+      ...(input.action === "content-apply" && preview ? { previewRun: preview.runId } : {}),
     });
   } catch (e) {
     const why = startRunRefusal(e, input.repo, config.branch);
     if (why) return { ok: false, ...why };
     throw e;
   }
-  const event = await store.append(input.repo, { ...base, commit, action: EVENT_ACTION[input.action], result: "queued" });
+  const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})` : base.note;
+  const event = await store.append(input.repo, { ...base, note, commit, action: EVENT_ACTION[input.action], result: "queued" });
   return { ok: true, recordedAs: "action", event };
+}
+
+export interface ContentPreviewView {
+  ref: PreviewRef;
+  preview: ContentPreview;
+  commit: string;
+  url: string;
+}
+
+/** The newest content-preview run on a stage, what its log shows, and whether an apply already used it. */
+async function contentPreviewFresh(gh: Octokit, repo: string, stageId: string): Promise<ContentPreviewView | null> {
+  const runs = await recentRuns(gh, repo, 50);
+  const previews = runs.filter((r) => r.action === "content-preview" && r.stageId === stageId);
+  const newest = previews[0];
+  if (!newest || !newest.commit) return null;
+  const applied = runs.some((r) => r.action === "content-apply" && r.stageId === stageId && r.startedAt > newest.startedAt && r.state !== "failed" && r.state !== "stopped");
+  const lines = newest.state === "passed" ? (await runLog(gh, repo, newest.id).catch(() => "")).split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, "")) : [];
+  const preview = parseContentPreview(lines);
+  return {
+    ref: { runId: newest.id, stageId, passed: newest.state === "passed", at: newest.startedAt, export: preview.export, sha: preview.sha, newest: true, applied },
+    preview,
+    commit: newest.commit,
+    url: newest.url,
+  };
+}
+
+/** For the Push content page. */
+export async function getContentPreview(repo: string, stageId: string): Promise<ContentPreviewView | null> {
+  const gh = getOctokit();
+  if (!gh || !configuredRepos().includes(repo)) return null;
+  return contentPreviewFresh(gh, repo, stageId);
 }
 
 /** App projects: release tags on the branch that the first deployable stage can be built from (newest first). */

@@ -9,7 +9,7 @@ import { refusedTitle } from "@/lib/refusal";
 import { waitingText } from "./waiting";
 import { useRuns } from "./RunsProvider";
 
-const VERB: Record<ActiveRun["kind"], string> = { update: "Updating", "put-live": "Putting live:", undo: "Undoing on", "clear-cache": "Clearing cache on", snapshot: "Backing up", "copy-live": "Copying live into" };
+const VERB: Record<ActiveRun["kind"], string> = { update: "Updating", "put-live": "Putting live:", undo: "Undoing on", "clear-cache": "Clearing cache on", snapshot: "Backing up", "copy-live": "Copying live into", "content-preview": "Previewing content for", "content-apply": "Pushing content to" };
 
 function elapsed(r: ActiveRun, now: number) {
   const s = Math.max(0, Math.round(((r.finishedAt ?? now) - r.startedAt) / 1000));
@@ -18,7 +18,7 @@ function elapsed(r: ActiveRun, now: number) {
 
 /** Headline for a run; `short` for the minimised pill. */
 export function runTitle(r: ActiveRun, short = false) {
-  if (r.state === "passed") return r.kind === "clear-cache" ? "Cache cleared" : r.kind === "snapshot" ? "Backup saved" : r.kind === "copy-live" ? `Live copied into ${r.stageName}` : `${r.stageName} updated`;
+  if (r.state === "passed") return r.kind === "clear-cache" ? "Cache cleared" : r.kind === "snapshot" ? "Backup saved" : r.kind === "copy-live" ? `Live copied into ${r.stageName}` : r.kind === "content-preview" ? "Content preview ready" : r.kind === "content-apply" ? `Content pushed to ${r.stageName}` : `${r.stageName} updated`;
   if (r.state === "refused") return refusedTitle(r.kind, r.stageName, short);
   if (r.state === "failed") return "Something went wrong — undone";
   if (r.state === "stopped") return "Stopped — nothing changed";

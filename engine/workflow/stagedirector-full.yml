@@ -37,13 +37,17 @@ on:
         required: true
         type: choice
         default: deploy
-        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live]
+        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live, content-preview, content-apply]
       requested_by:
         description: Who asked (GitHub login, or claude:<login> for an AI session acting for a person)
         required: true
         type: string
       gate_runner:
         description: Where "Check rules" runs. github = GitHub-hosted (opt-in); anything else = your own runner labelled sd-gate
+        required: false
+        type: string
+      preview_run:
+        description: content-apply only. The content-preview run whose export a code owner applies
         required: false
         type: string
 
@@ -92,6 +96,9 @@ jobs:
       requested_by: ${{ steps.gate.outputs.requested_by }}
       branch: ${{ steps.gate.outputs.branch }}
       overwrite: ${{ steps.gate.outputs.overwrite }}
+      content_export: ${{ steps.gate.outputs.content_export }}
+      content_sha: ${{ steps.gate.outputs.content_sha }}
+      preview_run: ${{ steps.gate.outputs.preview_run }}
     steps:
       - name: Check out default branch (policy source)
         uses: actions/checkout@v5
@@ -116,6 +123,7 @@ jobs:
           IN_COMMIT: ${{ inputs.commit }}
           IN_ACTION: ${{ inputs.action }}
           IN_REQUESTED_BY: ${{ inputs.requested_by }}
+          IN_PREVIEW_RUN: ${{ inputs.preview_run }}
         run: |
           set -euo pipefail
           fail() { echo "::error title=Stage Director refused::$*"; printf '### Refused\n\n%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
@@ -143,7 +151,7 @@ jobs:
           fi
           [[ "$STAGE" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || fail "Stage id '$STAGE' is not valid."
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "commit must be a full 40-character lowercase SHA."
-          case "$ACTION" in deploy|rollback|pin|unpin|clear-cache|snapshot|copy-live) ;; *) fail "Unknown action '$ACTION'." ;; esac
+          case "$ACTION" in deploy|rollback|pin|unpin|clear-cache|snapshot|copy-live|content-preview|content-apply) ;; *) fail "Unknown action '$ACTION'." ;; esac
           [[ "$REQUESTED_BY" =~ ^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$ ]] || fail "requested_by '$REQUESTED_BY' is not valid."
           git cat-file -e "$COMMIT^{commit}" 2>/dev/null || git fetch -q origin "$COMMIT" 2>/dev/null || true
           git cat-file -e "$COMMIT^{commit}" 2>/dev/null || fail "Commit $COMMIT is not in this repository."
@@ -166,8 +174,14 @@ jobs:
               [ -n "$(jq -r '.tools.copyLiveToStaging // empty' "$CFG")" ] || fail "No tools.copyLiveToStaging command in stagedirector.yml."
               [ "$IDX" != "$LAST_IDX" ] && [ "$IDX" != 0 ] || fail "Copy live to staging only runs on a staging stage, never on '$STAGE'."
               [ "$PUSHERS" = developers ] || fail "Copy live to staging needs a stage with pushers: developers ('$STAGE' has $PUSHERS)." ;;
+            content-preview|content-apply)
+              # Push content (staging -> live): only on the last stage, only a code-owners one, only with both commands.
+              [ -n "$(jq -r '.tools.pushContent.preview // empty' "$CFG")" ] && [ -n "$(jq -r '.tools.pushContent.apply // empty' "$CFG")" ] \
+                || fail "No tools.pushContent (preview and apply) in stagedirector.yml."
+              [ "$IDX" = "$LAST_IDX" ] || fail "Push content only runs on the last stage, never on '$STAGE'."
+              [ "$PUSHERS" = code-owners ] || fail "Push content needs a last stage with pushers: code-owners ('$STAGE' has $PUSHERS)." ;;
           esac
-          case "$ACTION" in deploy|rollback|clear-cache|snapshot|copy-live) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label: the label of one of your own runners (or github to opt in to GitHub's machines)." ;; esac
+          case "$ACTION" in deploy|rollback|clear-cache|snapshot|copy-live|content-preview|content-apply) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label: the label of one of your own runners (or github to opt in to GitHub's machines)." ;; esac
 
           # ---- who may act -------------------------------------------------------------
           codeowners() { # logins on the last "*" line of CODEOWNERS on the default branch; teams expanded
@@ -226,7 +240,7 @@ jobs:
             printf 'Unpinned **%s** by %s (asked by %s).\n' "$STAGE" "$ACTOR" "$REQUESTED_BY" >> "$GITHUB_STEP_SUMMARY"
             stop "Unpinned $STAGE."
           fi
-          if [ "$PINNED" = true ] && [ "$ACTION" != clear-cache ] && [ "$ACTION" != snapshot ]; then
+          if [ "$PINNED" = true ] && [ "$ACTION" != clear-cache ] && [ "$ACTION" != snapshot ] && [ "$ACTION" != content-preview ]; then
             fail "Stage '$STAGE' is pinned. Unpin it first."
           fi
 
@@ -245,6 +259,40 @@ jobs:
             is_person "$APPROVED_BY" || fail "Approval for ${COMMIT:0:7} was recorded by '$APPROVED_BY', not a person."
             case "$DESC" in claude:*|Claude:*) fail "Approval for ${COMMIT:0:7} came from an AI session. Only a code owner may approve." ;; esac
             is_owner "$APPROVED_BY" || fail "Approval for ${COMMIT:0:7} is by $APPROVED_BY, who is not a code owner."
+          fi
+
+          # ---- content-apply: only the export a passed preview showed -------------------
+          # The person pressing Apply looked at preview run PREVIEW_RUN. It must be this workflow's run, a
+          # content-preview of this stage at this commit that passed, at most a day old, the newest preview,
+          # and not used by another apply since. Its export and sha come from its "Content preview" annotation;
+          # the apply command checks the file's sha before writing anything.
+          CONTENT_EXPORT=""; CONTENT_SHA=""; PREVIEW_RUN=""
+          if [ "$ACTION" = content-apply ]; then
+            PREVIEW_RUN="${IN_PREVIEW_RUN:-}"
+            [[ "$PREVIEW_RUN" =~ ^[0-9]{1,15}$ ]] || fail "Apply needs the preview run it applies (preview_run). Run a preview first."
+            WID="$(api "repos/$REPO/actions/runs/$GITHUB_RUN_ID" --jq '.workflow_id')"
+            PV="$(api "repos/$REPO/actions/runs/$PREVIEW_RUN" 2>/dev/null)" || fail "Preview run $PREVIEW_RUN is not in this repository."
+            [ "$(jq -r '.workflow_id' <<<"$PV")" = "$WID" ] || fail "Run $PREVIEW_RUN is not a Stage Director run."
+            read -r PV_ACTION PV_STAGE PV_COMMIT <<<"$(jq -r '.display_title' <<<"$PV" | awk '{print $2, $3, $4}')"
+            [ "$PV_ACTION" = content-preview ] && [ "$PV_STAGE" = "$STAGE" ] || fail "Run $PREVIEW_RUN is not a content preview of $STAGE."
+            [ "$PV_COMMIT" = "$COMMIT" ] || fail "Preview run $PREVIEW_RUN was made at ${PV_COMMIT:0:7}, not ${COMMIT:0:7}."
+            [ "$(jq -r '.conclusion' <<<"$PV")" = success ] || fail "Preview run $PREVIEW_RUN did not pass. Run a preview again."
+            PV_AT="$(jq -r '.run_started_at' <<<"$PV")"
+            AGE="$(python3 -c 'import sys,datetime as d; t=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); print(int((d.datetime.now(d.timezone.utc)-t).total_seconds()))' "$PV_AT")"
+            [ "$AGE" -le 86400 ] || fail "Preview run $PREVIEW_RUN is more than a day old. Run a preview again."
+            LATER="$(api "repos/$REPO/actions/workflows/$WID/runs?per_page=100" | jq \
+              --arg at "$PV_AT" --arg st "$STAGE" --argjson me "$GITHUB_RUN_ID" \
+              '[.workflow_runs[] | select(.id != $me and .run_started_at > $at)
+                | (.display_title | split(" ")) as $t | select($t[2] == $st)
+                | select($t[1] == "content-preview" or ($t[1] == "content-apply" and (.conclusion == null or .conclusion == "success")))] | length')"
+            [ "$LATER" = 0 ] || fail "Preview run $PREVIEW_RUN is no longer the newest, or was already applied. Run a preview again."
+            NOTE="$(for u in $(api "repos/$REPO/actions/runs/$PREVIEW_RUN/jobs" --jq '.jobs[].check_run_url'); do
+                      api "${u#https://api.github.com/}/annotations" --jq '.[] | select(.title == "Content preview") | .message'; done | tail -1)"
+            CONTENT_EXPORT="$(sed -n 's/.*export=\([A-Za-z0-9._~\/@+-]*\).*/\1/p' <<<"$NOTE")"
+            CONTENT_SHA="$(sed -n 's/.*sha=\([0-9a-f]\{64\}\).*/\1/p' <<<"$NOTE")"
+            [ -n "$CONTENT_EXPORT" ] && [ -n "$CONTENT_SHA" ] || fail "Preview run $PREVIEW_RUN recorded no export. Run a preview again."
+            echo "- Applies preview run $PREVIEW_RUN: \`$CONTENT_EXPORT\` (sha256 ${CONTENT_SHA:0:12}…), approved by $ACTOR" >> "$GITHUB_STEP_SUMMARY"
+            APPROVED_BY="$ACTOR"; APPROVED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
 
           # ---- strict order ------------------------------------------------------------
@@ -309,6 +357,9 @@ jobs:
             fi
           fi
           out overwrite "$OVERWRITE"
+          out content_export "$CONTENT_EXPORT"
+          out content_sha "$CONTENT_SHA"
+          out preview_run "$PREVIEW_RUN"
           {
             echo "### Rules passed"
             echo "- Stage: **$STAGE** · action: **$ACTION** · commit: \`$COMMIT\`"
@@ -339,6 +390,9 @@ jobs:
       APPROVED_AT: ${{ needs.gate.outputs.approved_at }}
       REQUESTED_BY: ${{ needs.gate.outputs.requested_by }}
       OVERWRITE: ${{ needs.gate.outputs.overwrite }}
+      CONTENT_EXPORT: ${{ needs.gate.outputs.content_export }}
+      CONTENT_SHA: ${{ needs.gate.outputs.content_sha }}
+      PREVIEW_RUN: ${{ needs.gate.outputs.preview_run }}
       ACTOR: ${{ github.actor }}
       TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
     steps:
@@ -493,6 +547,8 @@ jobs:
           CLEAR_CMD="$(jq -r '.clearCache // empty' <<<"$TOOLS_JSON")"
           SNAPSHOT_CMD="$(jq -r '.snapshot // empty' <<<"$TOOLS_JSON")"
           COPY_LIVE_CMD="$(jq -r '.copyLiveToStaging // empty' <<<"$TOOLS_JSON")"
+          CONTENT_PREVIEW_CMD="$(jq -r '.pushContent.preview // empty' <<<"$TOOLS_JSON")"
+          CONTENT_APPLY_CMD="$(jq -r '.pushContent.apply // empty' <<<"$TOOLS_JSON")"
           export STAGEDIRECTOR=1 STAGEDIRECTOR_STAGE="$STAGE" STAGEDIRECTOR_COMMIT="$COMMIT" \
                  STAGEDIRECTOR_ACTOR="$ACTOR" STAGEDIRECTOR_REQUESTED_BY="$REQUESTED_BY" STAGEDIRECTOR_RUN_URL="$RUN_URL" \
                  STAGEDIRECTOR_NO_DOWNTIME="${NO_DOWNTIME:-0}"
@@ -579,6 +635,46 @@ jobs:
             clear_cache
             if smoke; then say "Copied live to $STAGE${BACKUP:+ (backup before the copy: $BACKUP)}."; exit 0; fi
             say "Copied live to $STAGE, but the smoke test FAILED${BACKUP:+. Backup before the copy: $BACKUP}."; exit 1
+            ;;
+
+          content-preview)
+            # Export the stage before this one and dry-run the import here. Must change nothing on this stage.
+            # The dashboard lists the STAGEDIRECTOR_CONTENT_ITEM lines from this log; apply reads the annotation.
+            [ -n "$CONTENT_PREVIEW_CMD" ] || { say "No pushContent.preview command."; exit 1; }
+            run_cmd content-preview "$(fill "$CONTENT_PREVIEW_CMD" "")"; RC=$?
+            EXP="$( { grep -oE '^STAGEDIRECTOR_CONTENT_EXPORT=[A-Za-z0-9._~/@+-]+$' "$LOG" || true; } | tail -1 | cut -d= -f2-)"
+            SHA="$( { grep -oE '^STAGEDIRECTOR_CONTENT_SHA=[0-9a-f]{64}$' "$LOG" || true; } | tail -1 | cut -d= -f2)"
+            if [ "$RC" -ne 0 ] || [ -z "$EXP" ] || [ -z "$SHA" ]; then say "Content preview FAILED (exit $RC)${EXP:+; export $EXP}. Nothing on $STAGE changed."; exit 1; fi
+            COUNTS="$(grep -oE '^STAGEDIRECTOR_CONTENT_ITEM=[a-z-]+' "$LOG" | cut -d= -f2 | sort | uniq -c | awk '{printf "%s=%s ", $2, $1}')"
+            # The gate of a later content-apply reads this annotation (title and export=/sha= are the contract).
+            echo "::notice title=Content preview::export=$EXP sha=$SHA ${COUNTS}"
+            say "Content preview ready (nothing on $STAGE changed): $COUNTS"
+            say "Export: \`$EXP\` (sha256 $SHA). A code owner can now apply exactly this preview (run $GITHUB_RUN_ID)."
+            exit 0
+            ;;
+
+          content-apply)
+            # Write exactly the previewed export to this stage. The command must check the file's sha256 against
+            # STAGEDIRECTOR_CONTENT_SHA before writing, back up every row it touches (STAGEDIRECTOR_BACKUP=<path>)
+            # and print STAGEDIRECTOR_CONTENT_COUNTS=<k=n ...>. Exit 2 = refused before writing.
+            [ -n "$CONTENT_APPLY_CMD" ] || { say "No pushContent.apply command."; exit 1; }
+            [ -n "$CONTENT_EXPORT" ] && [ -n "$CONTENT_SHA" ] || { say "No previewed export to apply."; exit 1; }
+            export STAGEDIRECTOR_CONTENT_EXPORT="$CONTENT_EXPORT" STAGEDIRECTOR_CONTENT_SHA="$CONTENT_SHA" STAGEDIRECTOR_PREVIEW_RUN="$PREVIEW_RUN"
+            run_cmd content-apply "$(fill "$CONTENT_APPLY_CMD" "")"; RC=$?
+            BACKUP="$( { grep -oE '^STAGEDIRECTOR_BACKUP=[A-Za-z0-9._~/@:+-]+' "$LOG" || true; } | tail -1 | cut -d= -f2-)"
+            COUNTS="$( { grep -E '^STAGEDIRECTOR_CONTENT_COUNTS=' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -cd 'A-Za-z0-9=_ -' | cut -c1-300)"
+            # The record of this apply: what, from which preview, backup, counts, who approved it.
+            REC="preview run $PREVIEW_RUN, export $CONTENT_EXPORT (sha256 ${CONTENT_SHA:0:12}), backup ${BACKUP:-none}, ${COUNTS:-no counts}, approved by $APPROVED_BY, requested by $REQUESTED_BY"
+            if [ "$RC" -eq 2 ]; then say "Content apply refused before writing anything on $STAGE ($REC)."; exit 1; fi
+            if [ "$RC" -ne 0 ]; then
+              echo "::error title=Content apply failed::$REC"
+              say "Content apply FAILED on $STAGE (exit $RC). Restore rows from the backup: ${BACKUP:-none printed}. ($REC)"; exit "$RC"
+            fi
+            echo "::notice title=Content applied::$REC"
+            say "Content applied to $STAGE: $REC."
+            clear_cache
+            if smoke; then exit 0; fi
+            say "Content applied, but the smoke test FAILED. Backup: ${BACKUP:-none}."; exit 1
             ;;
 
           clear-cache)

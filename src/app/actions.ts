@@ -45,3 +45,8 @@ export async function answerRequestAction(repo: string, requestId: string, ok: b
 export async function refreshNowAction() {
   await data.refreshFromGithub();
 }
+
+/** Push content: Apply the preview the owner is looking at. Only a code owner, as a person (checked on the server and by the workflow). */
+export async function applyContentAction(repo: string, stageId: string, previewRun: number) {
+  return data.applyContent(repo, stageId, previewRun);
+}

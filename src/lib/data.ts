@@ -184,7 +184,9 @@ export async function startRun(repo: string, stageId: string, kind: mock.RunKind
   const login = await gh.currentLogin();
   if (!login) return { error: "Sign in with GitHub first" };
   if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
-  const action = kind === "undo" ? "rollback" : kind === "clear-cache" ? "clear-cache" : kind === "snapshot" ? "snapshot" : kind === "copy-live" ? "copy-live" : "deploy";
+  // Apply needs the preview it applies; it has its own path (applyContent), never the generic one.
+  if (kind === "content-apply") return { error: "Apply content from the Push content page, on the preview you looked at" };
+  const action = kind === "undo" ? "rollback" : kind === "clear-cache" ? "clear-cache" : kind === "snapshot" ? "snapshot" : kind === "copy-live" || kind === "content-preview" ? kind : "deploy";
   const r = await gh.performAction(login, { repo, stageId, action, ...(commit && action === "deploy" ? { commit } : {}), ...(overwrite && kind === "update" ? { overwrite: true } : {}) });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a person needs to OK it" };
@@ -334,4 +336,26 @@ export async function getScreens(repoSlug: string, stageId: string): Promise<imp
   const repo = slugToRepo(repoSlug);
   const { latestScreens } = await import("./github/screens");
   return swr(`screens:${repo}:${stageId}`, 5 * 60_000, () => latestScreens(repo, stageId)).catch(() => null);
+}
+
+/** Push content page: the newest preview on the last stage (null in sample mode or when none ran yet). */
+export async function getContentPreview(repo: string, stageId: string) {
+  if (!live()) return null;
+  return gh.getContentPreview(repo, stageId).catch(() => null);
+}
+
+/**
+ * Apply the preview `previewRun` to the last stage. Only a code owner, as a person, on the newest, passed,
+ * recent, unused preview (src/lib/auth/permissions.ts decide, checked again by the workflow's gate).
+ */
+export async function applyContent(repo: string, stageId: string, previewRun: number): Promise<mock.ActiveRun | { error: string }> {
+  if (!live()) return { error: "Sample mode: nothing to apply" };
+  if (!Number.isInteger(previewRun) || previewRun <= 0) return { error: "Run a preview first" };
+  const login = await gh.currentLogin();
+  if (!login) return { error: "Sign in with GitHub first" };
+  if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
+  const r = await gh.performAction(login, { repo, stageId, action: "content-apply", previewRun });
+  if (!r.ok) return { error: r.error };
+  if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press Apply" };
+  return runs.notePending(repo, stageId, "content-apply");
 }

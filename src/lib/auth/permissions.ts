@@ -1,6 +1,7 @@
 import type { Approval, ProjectConfig, Role, StageConfig } from "@/lib/types";
+import { isBot, previewProblem, type PreviewRef } from "@/lib/contentPush";
 
-export type StageAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "stop" | "approve";
+export type StageAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "stop" | "approve";
 
 export type Decision =
   | { allowed: true; recordAs: "action" | "request" }
@@ -21,6 +22,10 @@ export interface ActionRequest {
   approval?: Approval | null;
   /** Is the stage pinned? Matches the workflow's check: a pinned stage takes no deploy or rollback. */
   pinned?: boolean;
+  /** content-apply only: the preview it would apply (found by the server, never sent by the browser). */
+  preview?: PreviewRef | null;
+  /** Clock for the preview's age (tests). */
+  now?: number;
 }
 
 export const isClaude = (actor: string) => actor.startsWith("claude:");
@@ -65,6 +70,31 @@ export function decide(req: ActionRequest): Decision {
 
   if (req.role === "viewer") return { allowed: false, reason: "you can look but not change this project" };
   if (stage.pushers === "none") return { allowed: false, reason: `${stage.name} is not pushed from here` };
+
+  // Push content: both steps run on the last stage (live) only, and only when the project has the commands.
+  if (req.action === "content-preview" || req.action === "content-apply") {
+    if (!req.config.tools?.pushContent) return { allowed: false, reason: "this project has no push-content commands (tools.pushContent)" };
+    if (found.index !== req.config.stages.length - 1) return { allowed: false, reason: `Push content only runs on the last stage, not ${stage.name}` };
+  }
+  // Apply writes live content: a person who is a code owner presses it, on the preview they looked at.
+  // Never a Claude session (not even as a request: the request could not name what the owner saw), never a bot.
+  if (req.action === "content-apply") {
+    if (claude) return { allowed: false, reason: "a Claude session can never apply content to live; a code owner must press Apply" };
+    if (isBot(req.actor)) return { allowed: false, reason: `${req.actor} is not a person; only a code owner may apply content` };
+    if (req.role !== "code-owner") return { allowed: false, reason: `only a code owner can apply content to ${stage.name}` };
+    if (stage.pushers !== "code-owners") return { allowed: false, reason: `${stage.name} is not a code-owners stage` };
+    if (req.pinned) return { allowed: false, reason: `${stage.name} is pinned. Unpin it first.` };
+    const why = previewProblem(req.preview, stage.id, req.now);
+    if (why) return { allowed: false, reason: why };
+    return { allowed: true, recordAs: "action" };
+  }
+  // Preview only reads live (a dry run) and writes an export file on the host. It runs in live's
+  // environment, so (like the workflow's gate) a code owner starts it; a Claude session may ask.
+  if (req.action === "content-preview") {
+    if (claude) return { allowed: true, recordAs: "request" };
+    if (req.role !== "code-owner") return { allowed: false, reason: `only a code owner can run things on ${stage.name}` };
+    return { allowed: true, recordAs: "action" };
+  }
 
   // A Claude session never changes a stage itself: everything but Stop becomes a request a person must OK.
   if (claude && req.action !== "stop") {

@@ -167,6 +167,38 @@ The command must:
 After exit `0` the workflow clears the cache and runs the stage's smoke test. Example (WordPress, a merge that
 never replaces staging's database): Maria's Place `scripts/copy-live-to-staging.sh --apply --uploads`.
 
+## `tools.pushContent` (Push content to live)
+
+Moves content (pages and posts) from the stage before live to the last stage, in two runs started from the
+toolbox's **Push content to live** page. Both run on the last stage only, which must be `pushers: code-owners`.
+
+**Preview** (`action: content-preview`, `tools.pushContent.preview`). Exports the stage before live and
+dry-runs the import on this stage. It must change nothing on this stage. It must print, each on its own line:
+
+- `STAGEDIRECTOR_CONTENT_EXPORT=<path>` (the export file on the host; letters, digits and `._~/@+-` only)
+- `STAGEDIRECTOR_CONTENT_SHA=<sha256 of that file, 64 lowercase hex>`
+- `STAGEDIRECTOR_CONTENT_ITEM=<kind>\t<id>\t<type>\t<title>` per row, kind one of `update`, `create`,
+  `newer-here` (skipped: changed on live after staging), `type-clash`, `only-here`, `missing-upload`.
+
+Exit `0` when the dry run finished. The workflow posts a `Content preview` annotation
+(`export=<path> sha=<sha> <kind>=<n> …`) that a later apply's gate reads, and the dashboard lists the items.
+
+**Apply** (`action: content-apply`, `tools.pushContent.apply`, workflow input `preview_run`). Only a code owner,
+as a person (never `claude:*`, never a bot), on a stage that is not pinned. The gate refuses unless `preview_run`
+is a content-preview run of this workflow, for this stage and commit, that passed, started under 24 hours ago, with
+no newer preview and no apply since. It passes `STAGEDIRECTOR_CONTENT_EXPORT`, `STAGEDIRECTOR_CONTENT_SHA` and
+`STAGEDIRECTOR_PREVIEW_RUN` to the command, which must:
+
+- refuse (exit `2`, nothing written) unless the file's sha256 equals `STAGEDIRECTOR_CONTENT_SHA`;
+- back up every row it touches first and print `STAGEDIRECTOR_BACKUP=<path>`;
+- print `STAGEDIRECTOR_CONTENT_COUNTS=<kind>=<n> …`;
+- exit `0` on success, anything else on failure (the backup path is shown; there is no automatic restore).
+
+The run records preview run, export, sha, backup, counts, approved by (the code owner who pressed Apply) and
+requested by in its summary and a `Content applied` annotation. After `0` the workflow clears the cache and runs
+the smoke test. Example (WordPress): Maria's Place `scripts/content-push.sh preview|apply`, wrapping
+`scripts/content-export.php` (on staging) and `scripts/content-import.php --from=FILE [--apply]` (on live).
+
 ## `tools.clearCache`
 
 Clears the stage's caches (`STAGEDIRECTOR_STAGE`). Idempotent. Failure is reported
