@@ -2,7 +2,8 @@
 
 Every project that Stage Director drives implements the commands named in its
 `stagedirector.yml` (`deploy`, `rollback`, `status`, `tools.*`). The workflow in
-`engine/workflow/stagedirector.yml` runs them on the self-hosted runner, from a clean
+`.github/workflows/stagedirector.yml` in the Stage Director repo (each project calls it from the
+short file `engine/workflow/stagedirector.yml`) runs them on the self-hosted runner, from a clean
 checkout of the commit being moved, with the host SSH key loaded in `ssh-agent`.
 
 The dashboard never runs these commands and never talks to a host. It starts a
@@ -25,15 +26,39 @@ The dashboard never runs these commands and never talks to a host. It starts a
 
 There is no terminal (stdin is not a TTY). A command must never wait for input.
 
+`GH_TOKEN` is the run's own token (`contents: write`, `deployments: write`, `actions: read`). An app
+project whose deploy starts its own release workflow sets `actions: write` in its own short workflow file
+(one line, marked there); websites keep `read`. With that, a deploy command may start the project's
+own workflow and follow it
+(`gh workflow run release.yml …` then `gh run watch <id> --exit-status`). A run started with this token
+is attributed to `github-actions[bot]`, so the started workflow must not trust its actor: check the
+approval record itself if it releases anything (Loquio's `release-check.sh` does).
+
 Placeholders in `stagedirector.yml` commands: `{backup}`, `{commit}`, `{stage}`.
 
 ## Where the job runs
 
-`runner: <label>` in `stagedirector.yml` = self-hosted runner with that label.
-`runner: github` = GitHub-hosted `ubuntu-latest`; if the environment has
+Local first: every job runs on the owner's own self-hosted runners unless the project opts in to
+GitHub's machines.
+
+`runner: <label>` in `stagedirector.yml` = self-hosted runner with that label (the normal path).
+`runner: github` = opt in to GitHub-hosted `ubuntu-latest`; if the environment has
 `TS_OAUTH_CLIENT_ID`/`TS_OAUTH_SECRET` the job joins the tailnet first, and the variable
 `STAGEDIRECTOR_KNOWN_HOSTS` pins host keys. Used with `kits/ssh-compose` (forced-command SSH).
-The rules check always runs GitHub-hosted.
+The rules check runs on a runner labelled `sd-gate` unless `gateRunner: github` (GitHub-hosted).
+Left out means self-hosted. The dashboard always sends `gate_runner`; a workflow copied before that
+input existed is started without it (and its own old default applies until the project copies the new one).
+
+`host: none` in `stagedirector.yml`: the commands reach no host (an app published as a GitHub
+Release, a package registry). The workflow then skips Tailscale, known hosts and the SSH key, so the
+stage's environment needs no host secrets.
+
+`timeoutMinutes` (5–360, default 45): how long the deploy job may run. A deploy that starts another
+workflow and follows it needs room for that workflow's whole run. If the Stage Director job is
+cancelled or times out, the workflow it started keeps running: check it before pressing again.
+
+`type: app`: dashboard wording only ("Release to users", "Download the beta"); the website-only
+tools are hidden. The dashboard shows the `v*` tag on each stage's commit.
 
 ## Exit codes
 
@@ -104,6 +129,23 @@ on the site. Exit `0` only when the backup is stored off the host; print one lin
 `STAGEDIRECTOR_SNAPSHOT=<id>` naming it. Example (WordPress with UpdraftPlus to Backblaze):
 `scripts/deploy.sh backup {stage}` running `wp updraftplus backup --send-to-cloud`.
 
+## `tools.copyLiveToStaging` (Copy live to staging)
+
+Brings live's content (new posts, users, media) into the staging stage, started by the toolbox's
+**Copy live to staging** (`action: copy-live`). The dashboard sends it to the stage just before the last one.
+The workflow refuses it on the first or last stage, on a stage whose `pushers` is not `developers`, on a
+pinned stage, and when the command is missing. Same who-may rule as a deploy to that stage; no approval.
+
+The command must:
+- **never write to live** (read it only);
+- keep work that exists only on staging, or refuse and list the conflicts;
+- back up the stage first and print `STAGEDIRECTOR_BACKUP=<id>`;
+- exit `0` only when nothing that was on staging was lost, `2` if it refused before changing anything,
+  anything else if it failed or found a loss (the backup id is shown; there is no automatic rollback).
+
+After exit `0` the workflow clears the cache and runs the stage's smoke test. Example (WordPress, a merge that
+never replaces staging's database): Maria's Place `scripts/copy-live-to-staging.sh --apply --uploads`.
+
 ## `tools.clearCache`
 
 Clears the stage's caches (`STAGEDIRECTOR_STAGE`). Idempotent. Failure is reported
@@ -165,7 +207,7 @@ a JSON file (mode 600, deleted at the end of the job) and sets
   "actor": "<github.actor>",
   "requestedBy": "<requested_by input>",
   "runUrl": "https://github.com/…/actions/runs/…",
-  "expiresAt": "<now + 45 min, ISO UTC>"
+  "expiresAt": "<now + timeoutMinutes + 15 min, ISO UTC>"
 }
 ```
 
@@ -219,7 +261,7 @@ summary. All policy is read from `stagedirector.yml` and `CODEOWNERS` on the
    `sha == commit`.
 7. **Environment lock.** The run job uses GitHub Environment `stagedirector-<stage>`.
    The host SSH key is a secret of that environment only. Configure:
-   - Deployment branches: **default branch only** (so an edited copy of this workflow
+   - Deployment branches: **default branch only** (so an edited workflow file
      on a branch never gets the key).
    - For live: **Required reviewers** = the code owners, and *Prevent self-review* off
      if the approver is also the one pressing the button. The dashboard can submit
@@ -234,6 +276,24 @@ summary. All policy is read from `stagedirector.yml` and `CODEOWNERS` on the
 8. Branch protection on the default branch, with CODEOWNERS review required for
    `CODEOWNERS`, `stagedirector.yml` and `.github/workflows/`, is what makes 1–7 hold.
    Set it up.
+
+### Known limit: tools signed in as a code owner
+
+The approval check trusts GitHub's record of **who created** the commit status. It cannot tell a
+person pressing Approve from any program using that person's GitHub sign-in: `gh` on their computer,
+a script, or an AI session running `gh` as them. Such a tool can create
+`stagedirector/approval/<stage>` itself and then start the run, and every check passes. The
+`claude:` description check only stops sessions that say who they are.
+
+What closes it (the owner chooses):
+- **Separate sign-in for agents**: AI sessions and scripts use a fine-grained token (or a separate
+  account) **without** "Commit statuses: write" and "Actions: write" on project repos. Then only the
+  person, through the dashboard, can approve or start a run.
+- **A local guard**: a Claude Code `PreToolUse` hook that refuses commands which create an approval
+  status, start a live release or run a live deploy (Loquio has one as a proposal:
+  `docs/proposals/stagedirector-approval-guard.py`). Cheap, but only covers Claude Code's shell.
+- **Required reviewers** on `stagedirector-live`: not available for private repos below Enterprise,
+  and a review can also be submitted through the API with the same sign-in, so not enough alone.
 
 ## Records the dashboard reads
 

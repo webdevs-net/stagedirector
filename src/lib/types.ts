@@ -37,7 +37,15 @@ export interface ProjectConfig {
   liveTodo?: string[];        // manual steps to repeat after a live push
   checks?: CheckConfig[];     // shown in the review step and after each run
   noDowntime?: boolean;       // use release folders + switch when the host allows
-  gateRunner?: "github" | "self-hosted"; // where the "Check rules" job runs; self-hosted = runner labelled sd-gate
+  gateRunner?: "github" | "self-hosted"; // where "Check rules" runs; left out = self-hosted (runner labelled sd-gate), github = opt-in GitHub-hosted
+  /** "site" (default) = a website on a host. "app" = a program people download: app wording,
+   *  no out-of-sync or backup tools, and the version tag shown next to each stage's commit. */
+  type?: "site" | "app";
+  /** "none" = the deploy commands reach no host (e.g. they publish a GitHub Release), so the
+   *  workflow loads no SSH key and joins no tailnet. Default: a host reached over SSH. */
+  host?: "none";
+  /** Minutes the deploy job may run (default 45, at most 360). For deploys that build an app. */
+  timeoutMinutes?: number;
 }
 
 /** One check the dashboard runs against a stage (before approving, and after each run). */
@@ -67,6 +75,8 @@ export interface StageStatus {
   behindBy: number;           // commits behind the previous stage
   outOfSync: string[];        // files changed on the server outside git
   pinned: boolean;
+  /** Version tag on `commit` (e.g. "v1.4.0"), for `type: app` projects; null when the commit has no v* tag. */
+  version?: string | null;
   /**
    * What the server actually runs, when that differs from `commit` (Stage Director's own
    * record): e.g. a deploy made from a terminal. Display only — never used to allow a push;
@@ -106,14 +116,14 @@ export interface ActivityEvent {
   id: string;
   at: string;
   actor: string;              // GitHub login, "auto", or "claude:<login>" for a session acting for a person
-  action: "push" | "approve" | "pin" | "unpin" | "undo" | "stop" | "request" | "decline" | "clear-cache" | "snapshot" | "check";
+  action: "push" | "approve" | "pin" | "unpin" | "undo" | "stop" | "request" | "decline" | "clear-cache" | "snapshot" | "copy-live" | "check";
   stageId?: string;
   commit?: string;
   result?: RunState;
   note?: string;
   runId?: number;             // GitHub Actions run id, when the event is (or started) a workflow run
   /** On a "request": what the Claude session asks for. */
-  wants?: "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "approve";
+  wants?: "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "approve";
   /** On the event that answers a request (the push it led to, or a "decline"): the request's id. */
   answers?: string;
 }

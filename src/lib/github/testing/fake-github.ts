@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- destructuring drops private fields from API answers */
 // A small fake of the GitHub REST API, for tests. It implements only the
 // endpoints Stage Director calls, keeps everything in memory, and can play the
-// engine's workflow (engine/workflow/stagedirector.yml): a dispatch creates a
+// engine's workflow (.github/workflows/stagedirector.yml): a dispatch creates a
 // run, `finish()` applies what the real workflow would do (deployment records,
 // pin refs, rollbacks). Plain TypeScript (no enums / parameter properties) so
 // Node can run it directly for the browser tests: see fake-github-server.ts.
@@ -395,7 +395,7 @@ stages:
     deploy: scripts/deploy.sh staging
     rollback: scripts/deploy.sh rollback staging {backup}
     smokeTest: [/]
-    runner: github
+    runner: testbox
   - id: live
     name: Live site
     url: https://test.invalid/
@@ -404,7 +404,7 @@ stages:
     deploy: scripts/deploy.sh live
     rollback: scripts/deploy.sh rollback live {backup}
     smokeTest: [/]
-    runner: github
+    runner: testbox
 tools: {clearCache: scripts/clear-cache.sh}
 `;
 

@@ -5,7 +5,7 @@ import { decide, getRole, approvalValid, type StageAction } from "@/lib/auth";
 import { mayAnswer, openRequestsOf } from "@/lib/auth/permissions";
 import { configuredRepos, dashboardIsApp, getOctokit, personOctokit, selfLogin, splitRepo } from "./client";
 import * as authMod from "@/lib/auth/auth";
-import { changesBetween, defaultBranchHead, readConfig, recentRuns, resolveRunStage, roleSource, stageStatuses, pinRefExists, startRun, cancelRun, runLog, type RunAction } from "./repo";
+import { changesBetween, defaultBranchHead, readConfig, recentRuns, releaseCandidates, resolveRunStage, runFailureReason, startRunRefusal, roleSource, stageStatuses, pinRefExists, startRun, cancelRun, runLog, type RunAction } from "./repo";
 import { DeploymentStore, MemoryStore, type EventStore } from "./store";
 import { sampleActivity, sampleProjects } from "./sample";
 import { invalidate, swr } from "./swr";
@@ -47,10 +47,12 @@ async function summarize(gh: Octokit, repo: string, config: ProjectConfig, login
   const last = stages[n - 1];
   const prev = n > 1 ? stages[n - 2] : null;
   // Live's base: what was seen running on the server when that is newer than Stage Director's own deploy, else the
-  // deploy record. With neither, nothing is known about live: no list, and the page says "not checked" (never "matches").
+  // deploy record. With neither, nothing is known about live (lastKnown null): the page says "not checked", never "matches".
   const lastKnown = last.running ? { commit: last.running.commit, source: "observed" as const }
     : last.commit ? { commit: last.commit, source: "deploy" as const } : null;
-  const waiting = prev && lastKnown ? await changesBetween(gh, repo, lastKnown.commit, prev.commit).catch(() => []) : [];
+  // Live unknown: list staging's latest changes (up to 20) so a code owner can still review, approve and put staging
+  // live; the page says live was never checked, so this is not presented as an exact difference.
+  const waiting = prev ? await changesBetween(gh, repo, lastKnown?.commit ?? null, prev.commit).catch(() => []) : [];
   const active = runs.find((r) => r.state === "running" || r.state === "queued");
   let needsMe = false;
   if (login && waiting.length && config.stages[n - 1].pushers === "code-owners") {
@@ -123,6 +125,13 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
   }));
   // Pin/unpin/clear-cache runs are already logged by the dashboard record; keep runs for pushes and undos.
   const runEvents = fromRuns.filter((e) => e.action === "push" || e.action === "undo");
+  // Say why the newest failed runs failed (a few, and each run only once: finished runs never change).
+  await Promise.all(
+    runEvents.filter((e) => e.result === "failed" && e.runId).slice(0, 5).map(async (e) => {
+      const why = await runFailureReason(gh, repo, e.runId!).catch(() => null);
+      if (why) e.note = why;
+    }),
+  );
   // A dashboard push/undo record and its workflow run describe the same thing; keep the run (it has the result).
   const key = (e: ActivityEvent) => `${e.action}|${e.stageId}|${e.commit}|${e.actor}`;
   const runKeys = new Set(runEvents.map(key));
@@ -159,6 +168,7 @@ const RUN_ACTIONS: Record<Exclude<StageAction, "approve" | "stop">, RunAction> =
   unpin: "unpin",
   "clear-cache": "clear-cache",
   snapshot: "snapshot",
+  "copy-live": "copy-live",
 };
 const EVENT_ACTION: Record<StageAction, ActivityEvent["action"]> = {
   deploy: "push",
@@ -167,6 +177,7 @@ const EVENT_ACTION: Record<StageAction, ActivityEvent["action"]> = {
   unpin: "unpin",
   "clear-cache": "clear-cache",
   snapshot: "snapshot",
+  "copy-live": "copy-live",
   stop: "stop",
   approve: "approve",
 };
@@ -271,9 +282,9 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
 
   if (!gh) return { ok: false, status: 503, error: "GitHub is not connected (sample mode)" };
   let commit = input.commit ?? stages[idx].commit;
-  // A backup or a cache clear does not move code, so it needs no record of what is on the stage:
+  // A backup, a cache clear or a copy of live content does not move code, so it needs no record of what is on the stage:
   // the workflow only wants a commit to check out its scripts. Use the source branch's tip.
-  if (!commit && (input.action === "snapshot" || input.action === "clear-cache")) {
+  if (!commit && (input.action === "snapshot" || input.action === "clear-cache" || input.action === "copy-live")) {
     commit = (await gh.rest.repos.getBranch({ ...splitRepo(input.repo), branch: config.branch })).data.commit.sha;
   }
   if (!commit) return { ok: false, status: 400, error: "nothing on that stage yet" };
@@ -283,15 +294,28 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   if (runnerLabel && (await runnerStateNow(gh, input.repo, runnerLabel)) === "offline") {
     return { ok: false, status: 409, error: `The runner on ${runnerLabel} is offline, so nothing can run on ${config.stages[idx].name} right now. Nothing was started. Try again once it is back.` };
   }
-  await startRun(codeOwnerStage && asPerson ? asPerson : gh, input.repo, config.branch, {
-    stage: input.stageId,
-    commit,
-    action: RUN_ACTIONS[input.action as keyof typeof RUN_ACTIONS],
-    requestedBy: actor,
-    gateRunner: config.gateRunner,
-  });
+  try {
+    await startRun(codeOwnerStage && asPerson ? asPerson : gh, input.repo, config.branch, {
+      stage: input.stageId,
+      commit,
+      action: RUN_ACTIONS[input.action as keyof typeof RUN_ACTIONS],
+      requestedBy: actor,
+      gateRunner: config.gateRunner,
+    });
+  } catch (e) {
+    const why = startRunRefusal(e, input.repo, config.branch);
+    if (why) return { ok: false, ...why };
+    throw e;
+  }
   const event = await store.append(input.repo, { ...base, commit, action: EVENT_ACTION[input.action], result: "queued" });
   return { ok: true, recordedAs: "action", event };
+}
+
+/** App projects: release tags on the branch that the first deployable stage can be built from (newest first). */
+export async function getReleaseCandidates(repo: string, branch: string) {
+  const gh = getOctokit();
+  if (!gh || !configuredRepos().includes(repo)) return [];
+  return releaseCandidates(gh, repo, branch);
 }
 
 export async function getRunLog(repo: string, runId: number): Promise<string | null> {

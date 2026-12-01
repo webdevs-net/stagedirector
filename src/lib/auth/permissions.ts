@@ -1,6 +1,6 @@
 import type { Approval, ProjectConfig, Role, StageConfig } from "@/lib/types";
 
-export type StageAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "stop" | "approve";
+export type StageAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "stop" | "approve";
 
 export type Decision =
   | { allowed: true; recordAs: "action" | "request" }
@@ -109,6 +109,14 @@ export function decide(req: ActionRequest): Decision {
   }
   if (req.action === "clear-cache" && !req.config.tools?.clearCache) {
     return { allowed: false, reason: "this project has no clear-cache command" };
+  }
+  if (req.action === "copy-live") {
+    // Same gates as the workflow: never the first or last (live) stage, only a developers stage, and the command must exist.
+    const i = req.config.stages.findIndex((s) => s.id === stage.id);
+    if (!req.config.tools?.copyLiveToStaging) return { allowed: false, reason: "this project has no copy-live command (tools.copyLiveToStaging)" };
+    if (i <= 0 || i === req.config.stages.length - 1) return { allowed: false, reason: `Copy live to staging never runs on ${stage.name}` };
+    if (stage.pushers !== "developers") return { allowed: false, reason: `Copy live to staging needs a developers stage; ${stage.name} is not one` };
+    if (req.pinned) return { allowed: false, reason: `${stage.name} is pinned. Unpin it first.` };
   }
   if (req.action === "snapshot" && !req.config.tools?.snapshot) {
     return { allowed: false, reason: "this project has no backup command (tools.snapshot)" };

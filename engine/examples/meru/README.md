@@ -10,7 +10,7 @@ contacts.
 ## How a deploy reaches vultr1
 
 ```
-Stage Director button ─▶ workflow: gate job (GitHub-hosted, checks code-owner approval for live)
+Stage Director button ─▶ workflow: gate job (own runner, sd-gate; checks code-owner approval for live)
    ─▶ run job queued for label meru-staging / meru-live
 vultr1, timer every 20 s ─▶ "job queued for my label?" ─▶ ephemeral runner container (one job)
    ─▶ deploy/stagedirector.sh ─▶ /run/stagedirector/meru-<stage>.sock (deploy broker)
@@ -22,7 +22,7 @@ Nothing reaches into vultr1: no deploy port and no deploy SSH keys, so Tailscale
 for people. No runner exists while nothing is queued, and a job's runner can only ask the broker
 for `deploy <sha>`, `rollback <id>` or `status` of its one stage. Setup: `kits/runner-broker/README.md`.
 
-The GitHub-hosted path below (Tailscale + forced-command SSH) still works with `runner: github`.
+The GitHub-hosted path below (Tailscale + forced-command SSH) still works as an opt-in with `runner: github`.
 
 ## Keep Tailscale SSH for people, give deploy jobs their own locked port
 

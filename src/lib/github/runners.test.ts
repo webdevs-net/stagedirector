@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { classifyRunners, waitingForRunner, STUCK_MS, type GhRunner } from "./runners";
+import { classifyRunners, runnerWarnings, waitingForRunner, STUCK_MS, type GhRunner } from "./runners";
 import { FakeGitHub, seedTestRepo, sha } from "./testing/fake-github";
 
 vi.mock("@/lib/auth/auth", () => ({ currentLogin: async () => null, currentGithubToken: async () => null, authConfigured: false }));
@@ -76,28 +76,63 @@ describe("runner health against fake GitHub", () => {
 
   it("403 from GitHub: unknown, and runs still start", async () => {
     const { data, runners } = await load();
-    expect((await runners.runnerHealth(REPO, ["github"])).github.state).toBe("unknown");
+    expect((await runners.runnerHealth(REPO, ["testbox"])).testbox.state).toBe("unknown");
     const r = await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) });
     expect(r.ok).toBe(true);
   });
 
   it("online runner: online, runs start", async () => {
-    fake.repo(REPO).runners = [{ name: "ovh1-a", status: "online", busy: false, labels: ["self-hosted", "github"] }];
+    fake.repo(REPO).runners = [{ name: "ovh1-a", status: "online", busy: false, labels: ["self-hosted", "testbox"] }];
     const { data, runners } = await load();
-    expect((await runners.runnerHealth(REPO, ["github"])).github.state).toBe("online");
+    expect((await runners.runnerHealth(REPO, ["testbox"])).testbox.state).toBe("online");
     expect((await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) })).ok).toBe(true);
   });
 
   it("offline runner: offline since, and a run is refused instead of queued", async () => {
-    fake.repo(REPO).runners = [{ name: "mac-test", status: "offline", busy: false, labels: ["self-hosted", "github"] }];
+    fake.repo(REPO).runners = [{ name: "mac-test", status: "offline", busy: false, labels: ["self-hosted", "testbox"] }];
     const { data, runners } = await load();
-    const h = (await runners.runnerHealth(REPO, ["github"])).github;
+    const h = (await runners.runnerHealth(REPO, ["testbox"])).testbox;
     expect(h.state).toBe("offline");
     expect(h.offlineSince).toBeTruthy();
     const before = fake.repo(REPO).runs.length;
     const r = await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/runner on github is offline/);
+    if (!r.ok) expect(r.error).toMatch(/runner on testbox is offline/);
     expect(fake.repo(REPO).runs.length).toBe(before);
+  });
+});
+
+describe("runner: github (GitHub-hosted)", () => {
+  it("is always online, even when the repo has no self-hosted runners", () => {
+    expect(classifyRunners([], ["github"]).github.state).toBe("online");
+    expect(classifyRunners(null, ["GitHub"]).GitHub.state).toBe("online");
+  });
+});
+
+describe("runnerWarnings", () => {
+  const r = (name: string, status: string, ...labels: string[]) => ({ name, status, busy: false, labels: ["self-hosted", ...labels].map((n) => ({ name: n })) });
+  const stage = (name: string, runner?: string) => ({ name, runner, deploy: "x", pushers: "developers" });
+
+  it("is quiet when every needed label has an online runner", () => {
+    expect(runnerWarnings({ stages: [stage("Beta", "loquio-mac")] }, [r("mac-1", "online", "loquio-mac", "sd-gate")])).toEqual([]);
+  });
+
+  it("needs sd-gate when the project sets nothing (local by default)", () => {
+    const w = runnerWarnings({ stages: [stage("Staging", "ovh1")] }, [r("ovh1", "online", "ovh1")]);
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatchObject({ kind: "no-runner" });
+    expect(w[0].text).toContain("sd-gate");
+  });
+
+  it("names offline runners", () => {
+    const w = runnerWarnings({ gateRunner: "github", stages: [stage("Staging", "ovh1"), stage("Live", "ovh1")] }, [r("box", "offline", "ovh1")]);
+    expect(w.map((x) => x.kind)).toEqual(["github", "no-runner"]);
+    expect(w[1].text).toContain("Staging and Live need");
+    expect(w[1].text).toContain("offline (box)");
+  });
+
+  it("warns about GitHub's machines and missing labels, and skips runner checks it cannot make", () => {
+    const w = runnerWarnings({ stages: [stage("Beta", "github"), stage("Live")] }, null);
+    expect(w.map((x) => x.kind)).toEqual(["github", "no-label"]);
   });
 });

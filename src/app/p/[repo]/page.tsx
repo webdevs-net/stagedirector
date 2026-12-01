@@ -12,8 +12,11 @@ import { PinButton } from "@/components/PinButton";
 import { RequestsCard } from "@/components/RequestsCard";
 import { mayAnswer } from "@/lib/auth/permissions";
 import { PreviewToggle } from "@/components/PreviewToggle";
-import { RunnerBanner } from "@/components/RunnerBanner";
-import { runnerStatus } from "@/lib/data";
+import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
+import { getActivity, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
+import { unresolvedFailures, verbOf } from "@/lib/runResult";
+import { BuildFromTag } from "@/components/BuildFromTag";
+import { commitLabel, wording } from "@/lib/wording";
 
 export default async function ProjectPage({ params, searchParams }: PageProps) {
   const { project: p, viewer, realRole, base, q, sp } = await loadProject(params, searchParams);
@@ -27,7 +30,15 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
   const n = p.waiting.length;
   const liveUnknown = p.lastKnown === null; // never deployed or checked by Stage Director: no comparison with live
   const liveSync = st(last.id)?.outOfSync ?? [];
-  const [local, runnerHealth] = await Promise.all([readLocalWork(p.repo, p.config.branch), runnerStatus([p])]);
+  const [local, runnerHealth, runners, tags, activity] = await Promise.all([
+    readLocalWork(p.repo, p.config.branch),
+    runnerStatus([p]),
+    runnerReport([p]).catch(() => []),
+    p.config.type === "app" ? releaseCandidates(p.repo, p.config.branch) : Promise.resolve([]),
+    getActivity(repoToSlug(p.repo)).catch(() => []),
+  ]);
+  const failures = p.busy ? [] : unresolvedFailures(activity, p.stages);
+  const stageNameOf = (id?: string) => stages.find((s) => s.id === id)?.name ?? "A stage";
   const midRunning = middle ? st(middle.id)?.running ?? null : null;
   const liveRunning = st(last.id)?.running ?? null;
   const middlePinned = !!middle && !!st(middle.id)?.pinned;
@@ -35,6 +46,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
   const pinnable = stages.filter((s) => s.pushers !== "none");
   const mayPin = (s: (typeof stages)[number]) => (s.pushers === "code-owners" ? isOwner : viewer.role !== "viewer");
   // Stages whose Claude requests this viewer may OK (the server checks again).
+  const w = wording(p.config);
+  const liveLabel = commitLabel(st(last.id)?.commit, st(last.id)?.version);
   const answerable = stages.filter((s) => mayAnswer(p.config, s.id, viewer.login, viewer.role).ok).map((s) => s.id);
 
   return (
@@ -54,8 +67,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
       <div className="flex flex-col gap-3">
         <RunnerBanner health={runnerHealth} stages={stages} />
         {p.busy && <Banner kind="busy" title={`${p.busy.by} is updating ${p.busy.stageId}`} detail="Other buttons wait until it's done · about 1 min" action={{ label: "Watch", href: `${base}/updating${q}` }} />}
+        {failures.map((f) => (
+          <Banner key={f.id} kind="undid" title={`${stageNameOf(f.stageId)} ${verbOf(f)}`} detail={f.note && !f.note.startsWith("http") ? f.note : "The run on GitHub failed. Nothing new is on this stage."} action={{ label: "Why?", href: `${base}/history${q}` }} />
+        ))}
         {p.extras.safetyNetUndid && <Banner kind="undid" title="Safety net undid an update" detail={p.extras.safetyNetUndid} action={{ label: "Why?", href: `${base}/history${q}` }} />}
-        {liveSync.length > 0 && <Banner kind="sync" title="Out of sync" detail={`Someone changed ${liveSync.length} file on the ${last.name.toLowerCase()} directly`} action={{ label: "Look", href: `${base}/toolbox${q}#sync` }} />}
+        {w.siteTools && liveSync.length > 0 && <Banner kind="sync" title="Out of sync" detail={`Someone changed ${liveSync.length} file on the ${last.name.toLowerCase()} directly`} action={{ label: "Look", href: `${base}/toolbox${q}#sync` }} />}
         {liveRunning && <Banner kind="sync" title={`${last.name}: ${runningHeadline(liveRunning, p.config.branch)}`} detail={`${runningDetail(liveRunning)}. Putting live from here still needs the usual approval.`} />}
         {p.extras.quietHours && <Banner kind="quiet" title="Quiet hours" detail={p.extras.quietHours} />}
         {p.extras.stagingReady && middle && <Banner kind={p.waiting.length > 0 ? "pending" : "ready"} title={`${middle.name} is ready to look at`} detail={`${p.waiting.length} ${p.waiting.length === 1 ? "change" : "changes"} not on ${last.name.toLowerCase()} yet`} action={{ label: "Open", href: middle.url ?? "#" }} />}
@@ -68,11 +84,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         <Card aria-labelledby="work-title" className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="work-title" className="text-2xl font-extrabold">Everyday work</h2>
-            {middle.trigger === "auto" && <span className="rounded-full bg-chip px-3.5 py-2 text-[15px] font-bold text-soft">{middle.name} updates by itself when {p.config.branch} changes</span>}
+            {middle.trigger === "auto" && <span className="rounded-full bg-chip px-3.5 py-2 text-[15px] font-bold text-soft">{middle.name} updates by itself when the {p.config.branch} branch changes</span>}
           </div>
           <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_56px_1fr]">
             <div className="flex flex-col gap-1.5 rounded-3xl bg-chip p-5">
-              <span className="text-sm font-extrabold tracking-wider text-muted">{p.config.branch.toUpperCase()}</span>
+              <span className="text-sm font-extrabold tracking-wider text-muted">{first.name.toUpperCase()} · BRANCH “{p.config.branch}”</span>
               <span className="text-xl font-extrabold">Your {first.name.toLowerCase()} work</span>
               <span className="text-[15px] text-muted">Latest: {p.waiting[p.waiting.length - 1]?.title ?? "no new changes"}</span>
               {first.url && <ButtonLink href={first.url} className="mt-2.5 min-h-14">Open {first.name.toLowerCase()} site</ButtonLink>}
@@ -80,21 +96,25 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             <div aria-hidden="true" className="flex justify-center text-[#b9c7d6] max-md:rotate-90"><Icon name="arrow" size={40} /></div>
             <StagingCard
               name={middle.name}
-              branch={p.config.branch}
+              branch={`the ${p.config.branch} branch`}
               url={middle.url}
               running={midRunning}
               behindBy={st(middle.id)?.behindBy ?? 0}
               commit={st(middle.id)?.commit ?? null}
               deployedAt={st(middle.id)?.deployedAt ?? null}
               pinned={middlePinned}
+              version={st(middle.id)?.version ?? null}
+              openLabel={w.openMiddle(middle.name)}
             />
           </div>
           {middlePinned ? (
             <p className="flex min-h-[72px] items-center justify-center gap-2 rounded-[22px] bg-amber-soft px-5 text-center text-lg font-extrabold text-[#7a4800]">
               <Icon name="lock" /> {middle.name} is pinned, so it won&apos;t update. Unpin it below to update again.
             </p>
+          ) : w.isApp ? (
+            <BuildFromTag repo={p.repo} stageId={middle.id} stageName={middle.name} tags={tags} current={st(middle.id)?.commit ?? null} />
           ) : (
-            <UpdateStagingButton repo={p.repo} stageId={middle.id} label={`Update ${middle.name.toLowerCase()} from ${p.config.branch}`} />
+            <UpdateStagingButton repo={p.repo} stageId={middle.id} label={`Update ${middle.name.toLowerCase()} from the ${p.config.branch} branch`} />
           )}
         </Card>
         </RunOverlay>
@@ -102,9 +122,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
 
       <section aria-labelledby="changes-title" className="flex flex-col gap-3">
         <h2 id="changes-title" className="text-xl font-extrabold">
-          On {middle?.name.toLowerCase() ?? first.name.toLowerCase()}, not on {last.name.toLowerCase()} yet <span className="text-base font-bold text-muted">· {liveUnknown ? "not checked" : `${n} ${n === 1 ? "change" : "changes"}`}</span>
+          On {middle?.name.toLowerCase() ?? first.name.toLowerCase()}, not on {last.name.toLowerCase()} yet <span className="text-base font-bold text-muted">· {n} {n === 1 ? "change" : "changes"}{liveUnknown ? ` · ${last.name.toLowerCase()} not checked` : ""}</span>
         </h2>
-        {liveUnknown && <p className="rounded-[22px] bg-white p-6 text-muted">Not known: Stage Director has never deployed or checked {last.name.toLowerCase()}, so it cannot say what is on it. Run the Sync check in the Toolbox, or put {last.name.toLowerCase()} live from here once.</p>}
+        {liveUnknown && <p className="rounded-[22px] bg-amber-soft p-6 text-soft">Stage Director has never deployed or checked {last.name.toLowerCase()}, so it cannot tell exactly what is new there. Below are {middle?.name.toLowerCase() ?? "main"}&apos;s latest changes; {w.isApp ? `releasing to users sends the ${middle?.name.toLowerCase() ?? "main"} version` : `putting ${last.name.toLowerCase()} live sends everything on ${middle?.name.toLowerCase() ?? "main"}`}.</p>}
         {!liveUnknown && n === 0 && <p className="rounded-[22px] bg-white p-6 text-muted">Nothing waiting. {last.name} matches {middle?.name.toLowerCase() ?? "main"}.</p>}
         {p.waiting.map((c, i) => (
           <details key={c.pr || c.commit} open={i === 0} className="rounded-[22px] bg-white shadow-[0_4px_18px_rgba(30,43,58,.06)]">
@@ -116,8 +136,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             <div className="flex flex-col gap-3.5 px-5 pb-5">
               <p className="leading-relaxed text-soft">{c.summary}</p>
               <div className="flex flex-wrap gap-2.5">
-                {middle?.url && <ButtonLink href={new URL(c.pages?.[0] ?? "/", middle.url).toString()} tone="plain" className="bg-teal-soft text-teal-ink">See on {middle.name.toLowerCase()}</ButtonLink>}
-                {last.url && <ButtonLink href={new URL(c.pages?.[0] ?? "/", last.url).toString()} tone="amber">See live now</ButtonLink>}
+                {middle?.url && <ButtonLink href={new URL(c.pages?.[0] ?? "/", middle.url).toString()} tone="plain" className="bg-teal-soft text-teal-ink">{w.seeOnMiddle(middle.name)}</ButtonLink>}
+                {last.url && <ButtonLink href={w.isApp ? last.url : new URL(c.pages?.[0] ?? "/", last.url).toString()} tone="amber">{w.seeLast}</ButtonLink>}
                 <ButtonLink href={c.url} tone="plain">Full details</ButtonLink>
               </div>
             </div>
@@ -132,10 +152,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-soft text-amber"><Icon name="lock" size={22} /></span>
             <div>
               <h2 id="live-title" className="text-[21px] font-extrabold">{last.name}</h2>
-              <span className="text-[15px] text-muted">Only code owners can put changes live</span>
+              <span className="text-[15px] text-muted">{liveLabel ? `${liveLabel} · ` : ""}{w.lockNote}</span>
             </div>
           </div>
-          {last.url && <ButtonLink href={last.url} tone="amber">Open {last.name.toLowerCase()}</ButtonLink>}
+          {last.url && <ButtonLink href={last.url} tone="amber">{w.openLast(last.name)}</ButtonLink>}
         </div>
 
         <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -149,7 +169,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           </li>
           <li className={`flex flex-col gap-1 rounded-[18px] px-4 py-3.5 ${approved ? "border-2 border-blue bg-blue-soft" : "bg-chip"}`}>
             <span className={`text-[13px] font-extrabold ${approved ? "text-[#1f4f94]" : "text-muted"}`}>3 · {approved ? "NOW" : "LOCKED"}</span>
-            <span className={`font-extrabold ${approved ? "" : "text-muted"}`}>Put on live</span>
+            <span className={`font-extrabold ${approved ? "" : "text-muted"}`}>{w.putLive}</span>
           </li>
         </ol>
 
@@ -157,27 +177,27 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <ButtonLink href={`${base}/review${q}`} tone="blue" className="min-h-16 text-[19px]">Review and approve</ButtonLink>
             {approved && !livePinned ? (
-              <ButtonLink href={`${base}/live${q}`} tone="blue" className="min-h-16 text-[19px]">Put on live</ButtonLink>
+              <ButtonLink href={`${base}/live${q}`} tone="blue" className="min-h-16 text-[19px]">{w.putLive}</ButtonLink>
             ) : (
               <Button disabled aria-describedby="live-lock" className="min-h-16 bg-[#e3e9f0] text-[19px] text-soft">
-                <Icon name="lock" /> Put on live
+                <Icon name="lock" /> {w.putLive}
               </Button>
             )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Button tone="blue" className="min-h-16 text-[19px]">Ask a code owner</Button>
-            <Button disabled aria-describedby="live-lock" className="min-h-16 bg-[#e3e9f0] text-[19px] text-soft"><Icon name="lock" /> Put on live</Button>
+            <Button disabled aria-describedby="live-lock" className="min-h-16 bg-[#e3e9f0] text-[19px] text-soft"><Icon name="lock" /> {w.putLive}</Button>
           </div>
         )}
         <p id="live-lock" className="text-center text-[15px] text-muted">
           {livePinned
-            ? `${last.name} is pinned. Unpin it below before putting changes live.`
+            ? `${last.name} is pinned. Unpin it below before ${w.isApp ? "releasing" : "putting changes live"}.`
             : approved
-            ? `Approved by ${p.extras.approval?.by}. Ready to put live.`
+            ? `Approved by ${p.extras.approval?.by}. Ready to ${w.isApp ? "release" : "put live"}.`
             : isOwner
               ? `Unlocks once a code owner approves ${n === 1 ? "this change" : `these ${n} changes`}.`
-              : "Only code owners can approve and put changes live. Ask one to review."}
+              : w.isApp ? "Only code owners can approve and release to users. Ask one to review." : "Only code owners can approve and put changes live. Ask one to review."}
         </p>
         {realRole === "code-owner" && <PreviewToggle base={base} sp={sp} current={isOwner ? "code-owner" : "developer"} />}
       </section>
@@ -203,6 +223,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           })}
         </ul>
       </section>
+      <details open={runners.some((r) => r.warnings.length > 0)} className="rounded-[22px] bg-white px-5 py-4 shadow-[0_4px_18px_rgba(30,43,58,.06)]">
+        <summary className="flex min-h-12 items-center font-extrabold">Runners{runners.some((r) => r.warnings.length > 0) ? " · needs a look" : ""}</summary>
+        <div className="pt-2 text-[15px] text-soft">
+          <RunnersPanel reports={runners} showProject={false} />
+        </div>
+      </details>
     </Page>
   );
 }
