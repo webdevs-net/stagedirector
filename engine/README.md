@@ -6,6 +6,7 @@ GitHub records.
 | File | What |
 |---|---|
 | `workflow/stagedirector.yml` | the short file each project copies to `.github/workflows/stagedirector.yml`: its buttons, title, permissions and push branch. It calls the shared workflow, `../.github/workflows/stagedirector.yml`, which holds the jobs |
+| `workflow/stagedirector-full.yml` | **generated** (`scripts/build-full-workflow.sh`): header + all jobs in one file, for a project whose repo is owned by **another organization or account**. GitHub passes a called workflow no secrets across owners (not even environment secrets), so the short file cannot deploy there. Copy it again when Stage Director changes |
 | `contract.md` | what each project's deploy command must do; the live gate; records the dashboard reads |
 | `runner/setup-ovh1.sh`, `runner/README.md` | self-hosted runner on ovh1 (**not run**; for the owner) |
 | `compose/` | portable Docker Compose bundle: runner + ssh/rsync/gh/Wrangler/docker CLI (**not run**) |

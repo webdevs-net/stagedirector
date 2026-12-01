@@ -394,7 +394,11 @@ jobs:
           set -euo pipefail
           if [ -z "$SSH_KEY" ]; then
             # Self-hosted runners that talk to a local deploy broker need no SSH key.
-            if [ "$RUNNER_LABEL" != github ]; then echo "No STAGEDIRECTOR_SSH_KEY: self-hosted runner, skipping ssh-agent."; exit 0; fi
+            if [ "$RUNNER_LABEL" != github ]; then
+              echo "No STAGEDIRECTOR_SSH_KEY: self-hosted runner, skipping ssh-agent (the runner's own key is used)."
+              echo "If SSH then fails and this project calls Stage Director's shared workflow from another GitHub organization or account: GitHub passes no secrets across owners (not even environment secrets). Copy engine/workflow/stagedirector-full.yml instead of the short file."
+              exit 0
+            fi
             echo "::error::Environment stagedirector-$STAGE has no STAGEDIRECTOR_SSH_KEY secret."; exit 1
           fi
           [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "::error::Checked-out commit is not $COMMIT."; exit 1; }
