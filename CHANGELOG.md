@@ -6,6 +6,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- Fix: a refused or failed release no longer uses up the code owner's approval. The dashboard counted every press of Release as using it (its own record says "queued" and is never updated), so after a refused run the page asked to approve again although the engine's gate still accepted the approval. Now an approval is used up only when the approved commit actually landed on the stage (a GitHub Deployment there ending in success). Found when Loquio's first Release to users was refused by the macOS `date` bug.
 - New look, calmer and less "generated": IBM Plex Sans replaces Nunito (Plex Mono for branch names), no extra-bold text, 12px corners on cards and 8px on buttons instead of 18-32px blobs, 1px borders instead of drop shadows and coloured button glows, lighter tints, sentence-case labels instead of letter-spaced capitals, 44px buttons. Adds a dark mode that follows the system setting; all colours are now tokens in `globals.css` (`bg-card`, `text-teal-fg`, `bg-track` ...). Logo and icon unchanged.
 - Copy live to staging tile runs `tools.copyLiveToStaging` (`action: copy-live`) on the staging stage only: never the first or live stage, developers stages only, not while pinned; smoke test after.
 - Projects call Stage Director's workflow instead of copying it. The jobs now live in `.github/workflows/stagedirector.yml` here (`on: workflow_call`); `engine/workflow/stagedirector.yml` is the short file a project copies: its push branch, the dashboard's buttons, the run title, token permissions (`actions: write` for an app) and the one-at-a-time lock, then one job that calls the shared workflow with `secrets: inherit`. A fix here now reaches every project that calls it, with no change in the project. Projects that copied the whole file keep working as before until they swap it for the short one. Job names on GitHub read "Stage Director / Check rules"; the dashboard already matches them. Found when the macOS `date` fix had to be made twice (here and in Loquio's copy).
@@ -21,6 +22,8 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 - Review page: real before/after screenshots. Deploys photograph the stage's pages and live's (desktop and phone) as a run artifact; the dashboard shows them side by side. Runner image includes Chromium (`WITH_BROWSER=false` to leave out).
 - Logo: director's chair with a star (docs/brand/stage-director-logo.svg) and star-tile icon; brand section in CLAUDE.md; favicon, home header and README now use it
 - The repo moved to `webdevs-net/stagedirector`; links updated.
+- Shared workflow (`.github/workflows/stagedirector.yml`): an automatic (push) deploy that waited for a runner now checks, once it starts, that its commit is still the head of the branch. If newer commits landed meanwhile it stops without failing, so an old commit can no longer overwrite staging. Deploys started from the dashboard are unchanged.
+- Dashboard: a run stuck in the queue says how long it has waited ("Waiting for a runner 12 min"), and the project page says when no runner at all has a stage's label.
 
 ## 0.5.0 (2026-11-19)
 
