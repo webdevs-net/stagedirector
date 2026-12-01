@@ -6,7 +6,7 @@ import path from "node:path";
 import { getOctokit, splitRepo } from "./client";
 
 // Review screenshots. The deploy workflow saves them as the run artifact
-// "stagedirector-screens-<stage>" (engine/workflow/stagedirector.yml, "Take screenshots").
+// "stagedirector-screens-<stage>" (.github/workflows/stagedirector.yml, "Take screenshots").
 // The dashboard downloads the newest one once, unzips it into its cache folder and serves the
 // pictures from there, so looking at the review page again costs no GitHub calls.
 

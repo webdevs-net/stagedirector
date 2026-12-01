@@ -23,7 +23,7 @@ export interface Progress {
 
 /**
  * Which plain step a workflow step belongs to. The engine's workflow
- * (engine/workflow/stagedirector.yml) has a "Check rules" gate job and a run
+ * (.github/workflows/stagedirector.yml) has a "Check rules" gate job and a run
  * job whose main step "Run <action>" saves the backup, copies files and runs
  * the smoke test. Setup steps count as "checking"; the main step as copying;
  * clean-up as the last check.

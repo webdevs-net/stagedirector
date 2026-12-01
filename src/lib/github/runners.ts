@@ -125,7 +125,7 @@ export function waitingForRunner(state: string, startedAt: number, jobs: GhJob[]
 // Runners view: every self-hosted runner a project has, and plain warnings when a
 // job would wait for a label no online runner carries, or would go to GitHub's machines.
 
-/** The label "Check rules" needs when it runs locally (engine/workflow/stagedirector.yml). */
+/** The label "Check rules" needs when it runs locally (.github/workflows/stagedirector.yml). */
 export const GATE_LABEL = "sd-gate";
 
 /** The parts of stagedirector.yml the runner check reads. */
