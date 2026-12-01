@@ -298,12 +298,12 @@ jobs:
           # A deploy command may refuse to replace work that exists only on the stage (edits made on
           # the server, or a branch put there). When a person clicks "Overwrite anyway", the dashboard
           # writes refs/stagedirector/overwrite/<stage> at the commit. It counts once, for that exact
-          # commit, on a stage that is not the last one (live keeps its own terminal-only rule).
+          # commit. On the last stage (live) the deploy also needs the code owner's approval as usual.
           OVERWRITE=false
           OW_REF="stagedirector/overwrite/$STAGE"
           if [ "$ACTION" = deploy ] && OW_SHA="$(api "repos/$REPO/git/ref/$OW_REF" --jq '.object.sha' 2>/dev/null)"; then
             api -X DELETE "repos/$REPO/git/refs/$OW_REF" >/dev/null 2>&1 || true
-            if [ "$OW_SHA" = "$COMMIT" ] && [ "$IS_LAST" = false ]; then
+            if [ "$OW_SHA" = "$COMMIT" ]; then
               OVERWRITE=true
               echo "- Overwrite OK'd by $REQUESTED_BY: work that exists only on $STAGE may be replaced (the deploy backup keeps it)." >> "$GITHUB_STEP_SUMMARY"
             fi

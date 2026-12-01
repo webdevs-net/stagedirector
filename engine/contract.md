@@ -70,7 +70,7 @@ tools are hidden. The dashboard shows the `v*` tag on each stage's commit.
 
 ## Work only on the stage (Overwrite OK)
 
-Before replacing files on a stage that is not the last one, a deploy command should check for work
+Before replacing files on a stage, a deploy command should check for work
 that exists only there and is not in `STAGEDIRECTOR_COMMIT`: files edited on the server by hand, or a
 commit from another branch that was put on the stage. If it finds any, it refuses (exit `2`, nothing
 changed) and prints:
@@ -85,8 +85,9 @@ The workflow turns that into a failure annotation titled "Stage has work not in 
 shows an amber banner listing the files with an **Overwrite anyway** button. That button (a person
 only, never a Claude session) writes `refs/stagedirector/overwrite/<stage>` at the commit and starts
 the deploy again. The workflow deletes that ref as it reads it (it counts once), honours it only for
-that exact commit and never on the last stage, and then runs the deploy command with
-`STAGEDIRECTOR_OVERWRITE=1`. The command goes ahead and backs up what it replaces as usual.
+that exact commit, and then runs the deploy command with
+`STAGEDIRECTOR_OVERWRITE=1`. The command goes ahead and backs up what it replaces as usual. On the last stage (live) the
+button shows only to code owners, and the deploy still needs the code owner's approval of that commit.
 Example: `scripts/deploy.sh` in netdevs-net/mariasplace.
 
 ## Backup id
