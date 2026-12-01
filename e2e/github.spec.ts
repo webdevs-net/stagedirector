@@ -93,6 +93,7 @@ test("approve on review, then put live", async ({ page, request }) => {
 });
 
 test("a put-live the deploy command refuses says nothing changed, not 'undone'", async ({ page, request }) => {
+  test.setTimeout(120_000);
   const reason = "LIVE has server edits that are not in git (see above). Stage Director will not overwrite them; put those edits in git first.";
   await page.goto(`${P}/review`);
   await page.getByRole("button", { name: "Looks good, approve" }).click();
@@ -119,7 +120,7 @@ test("a put-live the deploy command refuses says nothing changed, not 'undone'",
   await expect(async () => {
     await page.goto(`${P}/history`);
     await expect(page.getByText("Live site update refused")).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 45_000 }); // History is cached 20 s (FRESH_MS) and may hold the "updating" row that long
   await expect(page.getByText(/undone|update failed/)).toHaveCount(0);
 });
 

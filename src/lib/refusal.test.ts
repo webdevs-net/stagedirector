@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRefusedNote, refusalFromLog, refusalNote, refusedTitle } from "./refusal";
+import { isRefusedNote, refusalFromLog, refusalFromNote, refusalNote, refusedTitle } from "./refusal";
 import { failureText } from "./github/repo";
 import { resultDot, verbOf } from "./runResult";
 import type { ActivityEvent } from "./types";
@@ -57,6 +57,24 @@ describe("refusalFromLog", () => {
       "##[error]Process completed with exit code 1.",
     ])).toBeNull();
     expect(refusalFromLog([])).toBeNull();
+  });
+});
+
+describe("refusalFromNote (the workflow's 'Deploy refused' annotation)", () => {
+  const long = "LIVE has server edits that are not in git (see above). Stage Director will not overwrite them; run scripts/deploy.sh live at a terminal, or put those edits in git first.";
+
+  it("reads the reason whole, through failureText (not cut at 240 characters)", () => {
+    const note = failureText("deploy live", `Refused before changing anything on live: ${long} ${long}`, null);
+    expect(refusalFromNote(note)).toEqual({ reason: `${long} ${long}` });
+  });
+
+  it("a refusal without a reason is still a refusal", () => {
+    expect(refusalFromNote(failureText("deploy live", "Refused before changing anything on live", null))).toEqual({ reason: null });
+  });
+
+  it("other failures are not refusals", () => {
+    expect(refusalFromNote('deploy live: the step "Run deploy" failed.')).toBeNull();
+    expect(refusalFromNote(null)).toBeNull();
   });
 });
 

@@ -59,7 +59,7 @@ export interface FakeRun {
   updated_at: string;
   triggering_actor: { login: string };
   inputs: { stage: string; commit: string; action: string; requested_by: string };
-  jobs: { id: number; name: string; status: string; conclusion: string | null; steps: { name: string; status: string; conclusion: string | null }[] }[];
+  jobs: { id: number; name: string; status: string; conclusion: string | null; steps: { name: string; status: string; conclusion: string | null }[]; annotations?: { annotation_level: string; title: string; message: string }[] }[];
   log: string[];
 }
 
@@ -173,9 +173,13 @@ export class FakeGitHub {
       run.log.push(`##[error]Commit ${commit.slice(0, 7)} has no approval for live.`);
     } else if (refuse && action === "deploy") {
       result = "failure";
-      run.log.push(`ERROR: ${refuse}`, `Deploy command refused (exit 2). Nothing on ${stage} changed.`, "##[error]Process completed with exit code 1.");
-      const step = run.jobs.flatMap((j) => j.steps).find((x) => /^Run deploy/.test(x.name));
+      const message = `Refused before changing anything on ${stage}: ${refuse}`;
+      run.log.push(`ERROR: ${refuse}`, `##[error]${message}`, `Deploy command refused (exit 2). Nothing on ${stage} changed.`, "##[error]Process completed with exit code 1.");
+      const job = run.jobs.find((j) => j.steps.some((x) => /^Run deploy/.test(x.name)));
+      const step = job?.steps.find((x) => /^Run deploy/.test(x.name));
       if (step) Object.assign(step, { status: "completed", conclusion: "failure" });
+      // Like the workflow's "Deploy refused" annotation (.github/workflows/stagedirector.yml).
+      if (job) job.annotations = [{ annotation_level: "failure", title: "Deploy refused", message }, { annotation_level: "failure", title: "", message: "Process completed with exit code 1." }];
     } else if (result === "success") {
       if (action === "deploy") this.recordDeploy(r, stage, commit, requested_by, `backup-${this.id()}`);
       if (action === "pin") r.refs[`stagedirector/pins/${stage}`] = commit;
@@ -373,6 +377,10 @@ export class FakeGitHub {
       for (const j of run.jobs) Object.assign(j, { status: "completed", conclusion: "cancelled" });
       run.log.push("cancelled");
       return this.send(res, 202, {});
+    }
+    if (m === "GET" && (x = /^\/check-runs\/(\d+)\/annotations$/.exec(rest))) {
+      const job = r.runs.flatMap((rr) => rr.jobs).find((j) => j.id === Number(x![1]));
+      return job ? this.send(res, 200, job.annotations ?? []) : this.send(res, 404, { message: "Not Found" });
     }
     if (m === "GET" && (x = /^\/actions\/jobs\/(\d+)\/logs$/.exec(rest))) {
       const run = r.runs.find((rr) => rr.jobs.some((j) => j.id === Number(x![1])));

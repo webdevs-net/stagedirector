@@ -7,8 +7,8 @@ import { mapProgress, type GhJob } from "./progress";
 import { localRuns } from "./runprogress";
 import { GatewayBusy } from "./gateway";
 import { waitingForRunner } from "./runners";
-import { readConfig, recentRuns, resolveRunStage, runLog, type RunInfo } from "./repo";
-import { refusalFromLog, type Refusal } from "@/lib/refusal";
+import { readConfig, recentRuns, resolveRunStage, runFailureReason, runLog, type RunInfo } from "./repo";
+import { refusalFromLog, refusalFromNote, type Refusal } from "@/lib/refusal";
 
 // Live run progress from GitHub Actions. The browser polls every second while
 // something runs; answers are cached for a few seconds per repo so GitHub's
@@ -205,12 +205,20 @@ export async function latestRunFor(repo: string, stageId: string): Promise<RunIn
 }
 
 /**
- * Whether a failed run was refused before it changed anything, read from its log once
- * (finished runs never change). A log that could not be read is not remembered, so it is asked again.
+ * Whether a failed run was refused before it changed anything, asked once per run (finished runs
+ * never change). First the workflow's "Deploy refused" annotation; for a workflow copied before
+ * that annotation existed, the run's log. A log that could not be read is not remembered, so it is asked again.
  */
 const refusalMemo = new Map<number, Refusal | null>();
 export async function refusalOfRun(repo: string, runId: number): Promise<Refusal | null> {
   if (refusalMemo.has(runId)) return refusalMemo.get(runId)!;
+  const gh = getOctokit();
+  const why = gh ? await runFailureReason(gh, repo, runId).catch(() => null) : null;
+  const fromNote = refusalFromNote(why);
+  if (fromNote) {
+    refusalMemo.set(runId, fromNote);
+    return fromNote;
+  }
   const lines = await runLogLines(repo, runId, 400).catch(() => null);
   if (!lines?.length) return null;
   const r = refusalFromLog(lines);

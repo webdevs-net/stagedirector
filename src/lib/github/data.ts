@@ -11,7 +11,7 @@ import { sampleActivity, sampleProjects } from "./sample";
 import { invalidate, swr } from "./swr";
 import { asCaller } from "./gateway";
 import { refusalOfRun } from "./runs";
-import { refusalNote } from "@/lib/refusal";
+import { refusalFromNote, refusalNote } from "@/lib/refusal";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
 
@@ -136,7 +136,8 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
       // Refused before it changed anything (deploy command exit 2, pinned, no approval…): say so,
       // so History reads "update refused", not a failure. Work not in git keeps its own note (its banner reads it).
       if (unsavedWorkOf(why)) return;
-      const refusal = await refusalOfRun(repo, e.runId!).catch(() => null);
+      // The workflow's "Deploy refused" annotation says it; older workflow copies only say it in the log.
+      const refusal = refusalFromNote(why) ?? (await refusalOfRun(repo, e.runId!).catch(() => null));
       if (refusal) e.note = refusalNote(refusal);
     }),
   );

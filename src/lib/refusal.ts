@@ -24,6 +24,16 @@ const UNSAVED = /^(\S.* has work that is not in [0-9a-f]{7,40} \(.*?\))/;
 const GH_ERROR = /^##\[error\]\s*(.+)$/;
 const JOB = /^=== (.+) ===$/;
 
+// The workflow's "Deploy refused" annotation (.github/workflows/stagedirector.yml, deploy step), as
+// runFailureReason/failureText return it: "<job>: Refused before changing anything on <stage>[: <reason>]".
+const ANNOTATION = /Refused before changing anything on [^\s:]+(?::\s*(.+?))?\s*$/;
+
+/** Pure: the refusal in a run's failure note (its "Deploy refused" annotation), or null. Cheaper than the log. */
+export function refusalFromNote(note: string | null | undefined): Refusal | null {
+  const m = note ? ANNOTATION.exec(note.trim()) : null;
+  return m ? { reason: m[1]?.trim() || null } : null;
+}
+
 /** Pure: the refusal a run's log shows, or null when the run was not refused (or the log does not say). */
 export function refusalFromLog(lines: string[]): Refusal | null {
   const i = lines.findIndex((l) => DEPLOY_REFUSED.test(l));
