@@ -2,7 +2,8 @@
 
 Every project that Stage Director drives implements the commands named in its
 `stagedirector.yml` (`deploy`, `rollback`, `status`, `tools.*`). The workflow in
-`engine/workflow/stagedirector.yml` runs them on the self-hosted runner, from a clean
+`.github/workflows/stagedirector.yml` in the Stage Director repo (each project calls it from the
+short file `engine/workflow/stagedirector.yml`) runs them on the self-hosted runner, from a clean
 checkout of the commit being moved, with the host SSH key loaded in `ssh-agent`.
 
 The dashboard never runs these commands and never talks to a host. It starts a
@@ -26,7 +27,7 @@ The dashboard never runs these commands and never talks to a host. It starts a
 There is no terminal (stdin is not a TTY). A command must never wait for input.
 
 `GH_TOKEN` is the run's own token (`contents: write`, `deployments: write`, `actions: read`). An app
-project whose deploy starts its own release workflow sets `actions: write` in its copy of the workflow
+project whose deploy starts its own release workflow sets `actions: write` in its own short workflow file
 (one line, marked there); websites keep `read`. With that, a deploy command may start the project's
 own workflow and follow it
 (`gh workflow run release.yml …` then `gh run watch <id> --exit-status`). A run started with this token
@@ -243,7 +244,7 @@ summary. All policy is read from `stagedirector.yml` and `CODEOWNERS` on the
    `sha == commit`.
 7. **Environment lock.** The run job uses GitHub Environment `stagedirector-<stage>`.
    The host SSH key is a secret of that environment only. Configure:
-   - Deployment branches: **default branch only** (so an edited copy of this workflow
+   - Deployment branches: **default branch only** (so an edited workflow file
      on a branch never gets the key).
    - For live: **Required reviewers** = the code owners, and *Prevent self-review* off
      if the approver is also the one pressing the button. The dashboard can submit

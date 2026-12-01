@@ -42,7 +42,7 @@ and add their secrets:
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | projects that run `wrangler deploy`; use a staging-only token on staging |
 | `STAGEDIRECTOR_BASIC_AUTH` | optional, `user:password` for password-protected staging smoke tests |
 
-Copy `../workflow/stagedirector.yml` into the project as `.github/workflows/stagedirector.yml`.
+Copy `../workflow/stagedirector.yml` into the project as `.github/workflows/stagedirector.yml` (a short file that calls the shared workflow).
 
 ## Safety
 

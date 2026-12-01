@@ -5,7 +5,7 @@ GitHub records.
 
 | File | What |
 |---|---|
-| `workflow/stagedirector.yml` | GitHub Actions workflow each project copies to `.github/workflows/stagedirector.yml` |
+| `workflow/stagedirector.yml` | the short file each project copies to `.github/workflows/stagedirector.yml`: its buttons, title, permissions and push branch. It calls the shared workflow, `../.github/workflows/stagedirector.yml`, which holds the jobs |
 | `contract.md` | what each project's deploy command must do; the live gate; records the dashboard reads |
 | `runner/setup-ovh1.sh`, `runner/README.md` | self-hosted runner on ovh1 (**not run**; for the owner) |
 | `compose/` | portable Docker Compose bundle: runner + ssh/rsync/gh/Wrangler/docker CLI (**not run**) |
@@ -19,8 +19,8 @@ GitHub records.
 version check on a runner labelled `sd-gate`, each stage on the runner with its `runner:` label.
 GitHub's machines only when a project opts in: `gateRunner: github`, `runner: github`, or the
 repo variables `STAGEDIRECTOR_GATE_RUNNER=github` / `STAGEDIRECTOR_OBSERVE_RUNNER=github`.
-A project that copied the workflow before this change keeps its old copy (gate on GitHub) until it
-copies the new one.
+A project that copied the whole workflow before it became shared keeps its old copy (and its old
+bugs) until it swaps it for the short file, which calls the shared one.
 
-Lint: `actionlint engine/workflow/stagedirector.yml` (runs shellcheck on the `run:` blocks),
+Lint: `actionlint .github/workflows/stagedirector.yml engine/workflow/stagedirector.yml` (runs shellcheck on the `run:` blocks),
 `shellcheck engine/runner/setup-ovh1.sh`.

@@ -135,7 +135,7 @@ capabilities, and memory/CPU caps (`DASHBOARD_MEMORY`, `DASHBOARD_CPUS`).
 ## Adding a project
 
 1. Add `stagedirector.yml` to the project's repo ([example](../examples/mariasplace.stagedirector.yml)).
-2. Copy [`engine/workflow/stagedirector.yml`](../engine/workflow/stagedirector.yml) to `.github/workflows/`.
+2. Copy [`engine/workflow/stagedirector.yml`](../engine/workflow/stagedirector.yml) to `.github/workflows/`. It is a short file that calls Stage Director's shared workflow, so later fixes need no change in the project. Set its push branch and, for an app that starts its own release workflow, `actions: write`.
 3. Make the deploy script follow the [contract](../engine/contract.md).
 4. Add a `CODEOWNERS` file, protect `main`, and create the `stagedirector-<stage>` environments ([runner guide](../engine/runner/README.md)).
    Register your own runners first: one with the `sd-gate` label for "Check rules" and one with each stage's `runner:` label (see "Where jobs run" above).
