@@ -31,7 +31,7 @@ for (const [mode, viewport] of [["", { width: 1440, height: 1000 }], ["-phone", 
   }
   // A run in progress: press the button, then show the run window over the project.
   await page.goto(BASE + MP, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: /Update staging from main/ }).click();
+  await page.getByRole("button", { name: /Update staging from (the )?main/ }).click();
   await page.waitForTimeout(3500);
   await page.screenshot({ path: `${OUT}/running${mode}.png` });
   await page.goto(`${BASE}${MP}/updating?stage=staging`, { waitUntil: "networkidle" });

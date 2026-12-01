@@ -23,14 +23,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps) {
   return (
     <Page width="max-w-[860px]">
       <BackLink href={`${base}${q}`} label={p.config.name} />
-      <h1 className="text-3xl font-extrabold">{w.reviewTitle}</h1>
+      <h1 className="text-3xl font-semibold">{w.reviewTitle}</h1>
       {!c ? (
-        <p className="rounded-[22px] bg-white p-6 text-muted">Nothing is waiting for {last.name.toLowerCase()}.</p>
+        <p className="rounded-xl bg-card p-6 text-muted">Nothing is waiting for {last.name.toLowerCase()}.</p>
       ) : (
         <Card aria-labelledby="ba-title" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="ba-title" className="text-xl font-extrabold">{w.siteTools ? <>Before &amp; after</> : "What changes"}</h2>
-            <span className="font-bold text-muted">{c.title} · {idx + 1} of {p.waiting.length}</span>
+            <h2 id="ba-title" className="text-xl font-semibold">{w.siteTools ? <>Before &amp; after</> : "What changes"}</h2>
+            <span className="font-medium text-muted">{c.title} · {idx + 1} of {p.waiting.length}</span>
           </div>
           {w.siteTools && <ScreenPairs
             screens={screens}
@@ -57,17 +57,17 @@ export default async function ReviewPage({ params, searchParams }: PageProps) {
 
       {p.config.liveTodo && p.config.liveTodo.length > 0 && (
         <Card aria-labelledby="todo-title" className="flex flex-col gap-3">
-          <h2 id="todo-title" className="text-xl font-extrabold">{w.todoTitle}</h2>
+          <h2 id="todo-title" className="text-xl font-semibold">{w.todoTitle}</h2>
           <ul className="flex flex-col gap-2">
             {p.config.liveTodo.map((t) => (
               <li key={t}>
-                <label className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-chip px-4">
-                  <input type="checkbox" className="h-6 w-6 accent-[#0f8f8a]" /> {t}
+                <label className="flex min-h-11 items-center gap-3 rounded-lg bg-chip px-4">
+                  <input type="checkbox" className="h-6 w-6 accent-teal" /> {t}
                 </label>
               </li>
             ))}
             {p.config.tools?.clearCache && (
-              <li className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-teal-soft px-4 text-teal-ink">
+              <li className="flex min-h-11 items-center gap-3 rounded-lg bg-teal-soft px-4 text-teal-ink">
                 <Icon name="check" /> Clear cache (done for you)
               </li>
             )}
@@ -83,7 +83,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps) {
           <ButtonLink href={`${base}${q}`} tone="amber" className="min-h-16 text-[19px]">Something&apos;s off</ButtonLink>
         </div>
       ) : (
-        <p className="rounded-2xl bg-blue-soft p-4 text-center font-bold text-[#1f4f94]">Only a code owner can approve. Ask a code owner to look at this.</p>
+        <p className="rounded-lg bg-blue-soft p-4 text-center font-medium text-blue-ink">Only a code owner can approve. Ask a code owner to look at this.</p>
       ))}
     </Page>
   );
