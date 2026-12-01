@@ -88,6 +88,7 @@ jobs:
       approved_by: ${{ steps.gate.outputs.approved_by }}
       approved_at: ${{ steps.gate.outputs.approved_at }}
       requested_by: ${{ steps.gate.outputs.requested_by }}
+      branch: ${{ steps.gate.outputs.branch }}
     steps:
       - name: Check out default branch (policy source)
         uses: actions/checkout@v5
@@ -288,6 +289,7 @@ jobs:
           out approved_by "$APPROVED_BY"
           out approved_at "$APPROVED_AT"
           out requested_by "$REQUESTED_BY"
+          out branch "$BRANCH"
           {
             echo "### Rules passed"
             echo "- Stage: **$STAGE** · action: **$ACTION** · commit: \`$COMMIT\`"
@@ -320,7 +322,26 @@ jobs:
       ACTOR: ${{ github.actor }}
       TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
     steps:
+      - name: Still the newest commit? (automatic deploys only)
+        # A push deploy can wait a long time for a runner (none online with the label). By the
+        # time it starts, newer commits may be on the branch and their own run will deploy them.
+        # Deploying this older one would put an old version on the stage, so stop here without
+        # failing. Deploys started from the dashboard name their commit on purpose and always go on.
+        id: fresh
+        env:
+          BRANCH: ${{ needs.gate.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if [ "$REQUESTED_BY" != auto ] || [ "$ACTION" != deploy ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          HEAD_SHA="$(gh api -H 'X-GitHub-Api-Version: 2022-11-28' "repos/$REPO/git/ref/heads/$BRANCH" --jq '.object.sha' 2>/dev/null || true)"
+          if [ -z "$HEAD_SHA" ] || [ "$HEAD_SHA" = "$COMMIT" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "go=false" >> "$GITHUB_OUTPUT"
+          msg="Skipped: $BRANCH has moved on to ${HEAD_SHA:0:7} since ${COMMIT:0:7} was pushed. The newer commit's own run deploys it."
+          echo "::notice title=Stage Director skipped an old commit::$msg"
+          printf '### Skipped (superseded)\n\n%s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Note progress on this machine - started (optional)
+        if: steps.fresh.outputs.go == 'true'
         # Self-hosted runners whose environment sets STAGEDIRECTOR_PROGRESS_DIR (a folder the
         # dashboard on the same machine can read) append one JSON line per step. The dashboard's
         # run window reads it instead of asking the GitHub API every few seconds. Display only.
@@ -340,13 +361,14 @@ jobs:
             '{run:$run, repo:$repo, stage:$stage, commit:$commit, action:$action, by:$by, state:$state, step:$step, at:$at, url:$url}' >> "$f" || true
 
       - name: Check out ${{ needs.gate.outputs.commit }}
+        if: steps.fresh.outputs.go == 'true'
         uses: actions/checkout@v5
         with:
           ref: ${{ needs.gate.outputs.commit }}
           fetch-depth: 0
 
       - name: Join the tailnet (only when the environment has Tailscale secrets)
-        if: env.TS_OAUTH_CLIENT_ID != '' && needs.gate.outputs.host != 'none'
+        if: steps.fresh.outputs.go == 'true' && (env.TS_OAUTH_CLIENT_ID != '' && needs.gate.outputs.host != 'none')
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -354,7 +376,7 @@ jobs:
           tags: tag:ci
 
       - name: Pin host keys (environment variable STAGEDIRECTOR_KNOWN_HOSTS)
-        if: vars.STAGEDIRECTOR_KNOWN_HOSTS != '' && needs.gate.outputs.host != 'none'
+        if: steps.fresh.outputs.go == 'true' && (vars.STAGEDIRECTOR_KNOWN_HOSTS != '' && needs.gate.outputs.host != 'none')
         env:
           KNOWN_HOSTS: ${{ vars.STAGEDIRECTOR_KNOWN_HOSTS }}
         run: |
@@ -364,7 +386,7 @@ jobs:
 
       - name: Load host SSH key (environment secret)
         # host: none (e.g. an app released on GitHub) reaches no host, so it needs no key.
-        if: needs.gate.outputs.host != 'none'
+        if: steps.fresh.outputs.go == 'true' && (needs.gate.outputs.host != 'none')
         env:
           SSH_KEY: ${{ secrets.STAGEDIRECTOR_SSH_KEY }}
           RUNNER_LABEL: ${{ needs.gate.outputs.runner }}
@@ -382,7 +404,7 @@ jobs:
           { echo "SSH_AUTH_SOCK=$SOCK"; echo "SSH_AGENT_PID=$SSH_AGENT_PID"; } >> "$GITHUB_ENV"
 
       - name: Write approval file
-        if: needs.gate.outputs.gated == 'true' && (needs.gate.outputs.action == 'deploy' || needs.gate.outputs.action == 'rollback')
+        if: steps.fresh.outputs.go == 'true' && (needs.gate.outputs.gated == 'true' && (needs.gate.outputs.action == 'deploy' || needs.gate.outputs.action == 'rollback'))
         env:
           # The file stays valid while the job may run, so a Safety-net rollback at the end of a long deploy still has it.
           TIMEOUT_MINUTES: ${{ needs.gate.outputs.timeout_minutes }}
@@ -406,6 +428,7 @@ jobs:
           echo "STAGEDIRECTOR_APPROVAL=$F" >> "$GITHUB_ENV"
 
       - name: Note progress on this machine - copying (optional)
+        if: steps.fresh.outputs.go == 'true'
         # Self-hosted runners whose environment sets STAGEDIRECTOR_PROGRESS_DIR (a folder the
         # dashboard on the same machine can read) append one JSON line per step. The dashboard's
         # run window reads it instead of asking the GitHub API every few seconds. Display only.
@@ -425,6 +448,7 @@ jobs:
             '{run:$run, repo:$repo, stage:$stage, commit:$commit, action:$action, by:$by, state:$state, step:$step, at:$at, url:$url}' >> "$f" || true
 
       - name: Run ${{ needs.gate.outputs.action }}
+        if: steps.fresh.outputs.go == 'true'
         env:
           BASIC_AUTH: ${{ secrets.STAGEDIRECTOR_BASIC_AUTH }}
           # Optional, for projects that deploy Cloudflare Workers/Pages with wrangler.
@@ -598,7 +622,7 @@ jobs:
         # Saved as the run artifact stagedirector-screens-<stage>; the dashboard's review page shows
         # them. Needs Playwright + Chromium on the runner (GitHub-hosted: installed here; the Stage
         # Director runner image: built in). Never fails the run.
-        if: success() && needs.gate.outputs.action == 'deploy'
+        if: steps.fresh.outputs.go == 'true' && (success() && needs.gate.outputs.action == 'deploy')
         continue-on-error: true
         timeout-minutes: 6
         env:
@@ -676,7 +700,7 @@ jobs:
           EOF
 
       - name: Save screenshots
-        if: success() && needs.gate.outputs.action == 'deploy' && hashFiles('.sd-screens/manifest.json') != ''
+        if: steps.fresh.outputs.go == 'true' && (success() && needs.gate.outputs.action == 'deploy' && hashFiles('.sd-screens/manifest.json') != '')
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -689,7 +713,7 @@ jobs:
         # Self-hosted runners whose environment sets STAGEDIRECTOR_PROGRESS_DIR (a folder the
         # dashboard on the same machine can read) append one JSON line per step. The dashboard's
         # run window reads it instead of asking the GitHub API every few seconds. Display only.
-        if: always()
+        if: always() && steps.fresh.outputs.go == 'true'
         env:
           SD_STEP: "3"
           SD_STATE: ${{ job.status == 'success' && 'passed' || (job.status == 'cancelled' && 'stopped' || 'failed') }}
@@ -706,7 +730,7 @@ jobs:
             '{run:$run, repo:$repo, stage:$stage, commit:$commit, action:$action, by:$by, state:$state, step:$step, at:$at, url:$url}' >> "$f" || true
 
       - name: Clean up
-        if: always()
+        if: always() && steps.fresh.outputs.go == 'true'
         run: |
           [ -z "${STAGEDIRECTOR_APPROVAL:-}" ] || rm -f "$STAGEDIRECTOR_APPROVAL"
           [ -z "${SSH_AGENT_PID:-}" ] || ssh-agent -k >/dev/null 2>&1 || true
