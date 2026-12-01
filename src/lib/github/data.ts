@@ -164,7 +164,7 @@ export type ActionInput = {
   note?: string;
   /** Id of the Claude request this action answers. */
   answers?: string;
-  /** Deploy only: a person OK'd replacing work that exists only on this stage (not the last stage). */
+  /** Deploy only: a person OK'd replacing work that exists only on this stage. */
   overwrite?: boolean;
 };
 
@@ -306,7 +306,8 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
     return { ok: false, status: 409, error: `The runner on ${runnerLabel} is offline, so nothing can run on ${config.stages[idx].name} right now. Nothing was started. Try again once it is back.` };
   }
   if (input.overwrite) {
-    if (input.action !== "deploy" || idx === config.stages.length - 1) return { ok: false, status: 400, error: "Overwrite is only for updating a stage before live" };
+    // On the last stage the usual gate still applies (decide(): code owner, approved commit); this only adds the one-shot OK.
+    if (input.action !== "deploy") return { ok: false, status: 400, error: "Overwrite is only for an update" };
     if (actor.startsWith("claude:")) return { ok: false, status: 403, error: "Only a person can OK replacing work on a stage" };
     await setOverwriteRef(gh, input.repo, input.stageId, commit);
   }
