@@ -405,12 +405,16 @@ jobs:
           F="$RUNNER_TEMP/stagedirector-approval.json"
           BY="$APPROVED_BY"; AT="$APPROVED_AT"
           if [ "$ACTION" = rollback ]; then BY="$ACTOR"; AT="$(date -u +%FT%TZ)"; fi
+          # Expiry: macOS date (self-hosted Mac runners) takes -v, GNU date (Linux) takes -d.
+          MIN=$(( ${TIMEOUT_MINUTES:-45} + 15 ))
+          EXP="$(date -u -v+"${MIN}"M +%FT%TZ 2>/dev/null || date -u -d "+$MIN minutes" +%FT%TZ 2>/dev/null || true)"
+          [[ "$EXP" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || { echo "::error::Could not work out when the approval expires (date on this runner)."; exit 1; }
           umask 077
           jq -n \
             --arg repo "$REPO" --arg stage "$STAGE" --arg commit "$COMMIT" --arg action "$ACTION" \
             --arg by "$BY" --arg at "$AT" --arg actor "$ACTOR" --arg req "$REQUESTED_BY" \
             --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --arg exp "$(date -u -d "+$(( ${TIMEOUT_MINUTES:-45} + 15 )) minutes" +%FT%TZ)" \
+            --arg exp "$EXP" \
             '{version: 1, repo: $repo, stageId: $stage, commit: $commit, action: $action,
               by: $by, at: $at, actor: $actor, requestedBy: $req, runUrl: $run, expiresAt: $exp}' > "$F"
           echo "STAGEDIRECTOR_APPROVAL=$F" >> "$GITHUB_ENV"
