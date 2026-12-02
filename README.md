@@ -2,13 +2,17 @@
 
 # <img src="public/brand/stage-director-logo-teal.svg" alt="" width="40" height="40" align="center"> Stage Director
 
-### Every site. Every stage. One calm screen.
+### Nothing reaches live until the right person says yes.
 
-**The friendly deploy dashboard for teams who run lots of websites.**
+**Every push saves a backup first, and every push can be undone.**
+**Approve this exact version: anything newer needs a new yes.**
+**Every change in plain English, before it goes anywhere.**
+
+*The friendly deploy dashboard for teams who run lots of websites. Every site. Every stage. One calm screen.*
 Used end to end on a real WordPress site, from local to staging to live, including backups and rollback.
 Code moves **local → staging → live** with big, plain-English buttons.
 Anyone on the team can update staging. Only code owners can put anything live.
-Every live push saves a backup first, and undo is one click.
+Safety on rails, so your team can go fast.
 
 <img src="docs/screenshots/home.png" alt="Stage Director home screen: every project with its stages and a Waiting on you banner" width="900">
 
@@ -27,10 +31,10 @@ Every live push saves a backup first, and undo is one click.
 
 <sub>Sample data. The Content card on a project's Overview.</sub>
 
-- **Push content, with a tick on every row.** Move pages and posts from staging to live. Choose exactly which rows, see what would unpublish, and every changed row is backed up first.
+- **Push content, with a tick on every row.** Tick the rows you want; back up the ones you change. Move pages and posts from staging to live, see what would unpublish, and every changed row is backed up first.
 - **Guided from the Overview, with an automatic preview.** One button, Review and push content. A preview is made by itself after each staging deploy, then three steps: preview, choose rows, apply.
-- **Queue instead of locked buttons.** Press a button while something runs and your run waits in line and starts by itself. Tick boxes never lock.
-- **Fail loudly, with the reason.** A stopped or failed run is shown in red with why, a link to the run, and whether anything was written to live. A disabled button always says why.
+- **Queue instead of locked buttons.** Press a button while something runs? It waits its turn. Nothing locks you out, and tick boxes never lock.
+- **Fail loudly, with the reason.** Failures say so out loud. A stopped or failed run is shown in red with why, a link to the run, and whether anything was written to live. A disabled button always says why.
 - **One-run Put live with the go-live check.** Code and ticked content go live in a single run, after the go-live check. **Projects must copy the regenerated [`engine/workflow/stagedirector-full.yml`](engine/workflow/stagedirector-full.yml) into their repo to get push content.**
 
 <table>
@@ -77,14 +81,14 @@ Open http://localhost:53100. Without GitHub credentials it runs on **sample data
 
 ## Ship on a Friday. Sleep on a Friday.
 
-Sites go down when unfinished work slips onto the live site, or when someone fixes a file on the server and the next deploy quietly wipes it out. Stage Director makes the safe path the easy one.
+Sites go down when unfinished work slips onto the live site, or when someone fixes a file on the server and the next deploy quietly wipes it out. Stage Director makes the safe path the easy one. **Staging first. Live only on purpose.** A mistake on staging is a lesson; a mistake on live is an outage, and Stage Director keeps them apart.
 
 | | |
 |---|---|
 | 🧭 **See everything at a glance** | 5 sites or 50: what's on each stage, what's waiting, and what needs you. |
 | 🔘 **Buttons, not terminals** | "Update staging from main." "Put 4 changes on the live site?" No jargon, no SSH. |
-| 🔐 **Live is locked** | Only a person listed as a code owner can approve and push live. Scripts, bots and AI helpers can't. |
-| 🛟 **A safety net under every push** | A backup is saved first. If the site stops loading, it's put back automatically. |
+| 🔐 **Live is locked** | Only a person listed as a code owner can approve and push live. Scripts, bots and AI helpers can ask; only a person can approve. |
+| 🛟 **A safety net under every push** | A bad push undoes itself. Site stops loading? Stage Director puts the last good version back (when the project's smoke test catches it). |
 
 ---
 
@@ -120,7 +124,7 @@ Banners say what needs attention before it turns into a problem:
 
 > *The live button tells you exactly what will happen. Then it waits for the right person.*
 
-Before anything reaches visitors, Stage Director shows the list of changes, warns about files edited on the server, and explains what kind of update it will be. It won't go until a **code owner has approved that exact version**. Anything newer needs a fresh approval.
+Before anything reaches visitors there is a go-live check, and Stage Director shows the list of changes, warns about files edited on the server, and explains what kind of update it will be. It won't go until a **code owner has approved that exact version**. Anything newer needs a fresh approval.
 
 <table>
 <tr>
@@ -129,7 +133,7 @@ Before anything reaches visitors, Stage Director shows the list of changes, warn
 </tr>
 </table>
 
-**Developers** see the same steps with **Ask a code owner**. Live stays locked for them, and that rule is checked inside the deploy workflow itself, not just hidden in the UI.
+Your developers move fast; your live site moves only when you say so. **Developers** see the same steps with **Ask a code owner**. Live stays locked for them, and that rule is checked inside the deploy workflow itself, not just hidden in the UI.
 
 ---
 
@@ -187,12 +191,12 @@ Clear the cache, save a backup, copy live to staging, update plugins. Plus the s
 | 🔐 **Code-owner live gate** | Only people listed in the project's `CODEOWNERS` can approve and push live |
 | ✅ **Approve this exact version** | An approval covers one commit. Anything newer needs a new approval |
 | 🤖 **AI asks, people decide** | AI assistants can request a staging update. A person always presses OK |
-| 🛟 **Safety net** | Backup before every push, automatic undo if the site stops loading, one-click undo afterwards |
+| 🛟 **Safety net** | A safety net under every push: backup first, the last good version back if the site stops loading (when the smoke test catches it), one-click undo afterwards |
 | 💾 **Save a backup** | One-click off-site backup (e.g. UpdraftPlus to Backblaze) |
 | 🔎 **Sync check** | Flags files changed on the server outside git before they get overwritten |
 | 📌 **Pin a stage** | Freeze staging or live so nothing moves until you unpin |
 | 🌙 **Quiet hours** | No live updates outside the hours you choose |
-| 🧾 **Activity record** | Every update, approval, pin and undo, by whom and when |
+| 🧾 **Activity record** | A written record of who pushed what, and when: every update, approval, pin and undo. Know in a minute what changed, who changed it, and how to undo it. |
 | 💻 **Local mode** | See your uncommitted files and unpushed commits next to staging |
 | 📱 **Phone-friendly** | Every screen, every button |
 
