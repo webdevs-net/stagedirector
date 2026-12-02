@@ -12,6 +12,8 @@ import { useRuns } from "./RunsProvider";
 
 const VERB: Record<ActiveRun["kind"], string> = { update: "Updating", "put-live": "Putting live:", undo: "Undoing on", "clear-cache": "Clearing cache on", snapshot: "Backing up", "copy-live": "Copying live into", "content-preview": "Previewing content for", "content-apply": "Pushing content to", preflight: "Checking before going live:" };
 
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
 function elapsed(r: ActiveRun, now: number) {
   const s = Math.max(0, Math.round(((r.finishedAt ?? now) - r.startedAt) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -98,7 +100,7 @@ export function RunWindow() {
             </div>
             {behind && (
               <p role="status" className="rounded-xl bg-amber-soft px-3 py-2 font-medium">
-                Queued: waiting for {describeBlockingRun(behind, now).text.replace(/\.$/, "")}. It starts by itself when that ends.{" "}
+                Queued: waiting for {lowerFirst(describeBlockingRun(behind, now).text.replace(/\.$/, ""))}. It starts by itself when that ends.{" "}
                 {behind.url ? <a className="underline" href={behind.url} target="_blank" rel="noreferrer">Run on GitHub</a> : null}
               </p>
             )}

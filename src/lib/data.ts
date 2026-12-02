@@ -358,8 +358,8 @@ export async function getScreens(repoSlug: string, stageId: string): Promise<imp
 }
 
 /** Push content page: the newest preview on the last stage (null in sample mode or when none ran yet). */
-export async function getContentPreview(repo: string, stageId: string) {
-  if (!live()) return mock.sampleContentPreview(repo, stageId);
+export async function getContentPreview(repo: string, stageId: string, demo?: string) {
+  if (!live()) return mock.sampleContentPreview(repo, stageId, demo);
   return gh.getContentPreview(repo, stageId).catch(() => null);
 }
 
@@ -395,7 +395,7 @@ export async function applyContent(repo: string, stageId: string, previewRun: nu
  * Push content page: the newest finished run on the project, when it failed (reason, link, whether the gate
  * stopped it before anything was written). Null when it passed, or something is queued or running.
  */
-export async function getLatestFailure(repo: string): Promise<import("./runFailure").RunFailure | null> {
-  if (!live()) return null;
+export async function getLatestFailure(repo: string, demo?: string): Promise<import("./runFailure").RunFailure | null> {
+  if (!live()) return mock.sampleFailure(demo);
   return swr(`failure:${repo}`, 15_000, () => asCaller("runs", () => runs.latestFailure(repo))).catch(() => null);
 }

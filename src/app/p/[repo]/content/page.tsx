@@ -13,11 +13,12 @@ import { LocalTime } from "@/components/LocalTime";
  * Step 2, Apply: a code owner writes exactly that export to live. Nothing here changes live but Apply.
  */
 export default async function ContentPushPage({ params, searchParams }: PageProps) {
-  const { project: p, viewer, base, q } = await loadProject(params, searchParams);
+  const { project: p, viewer, base, q, sp } = await loadProject(params, searchParams);
+  const demo = typeof sp.demo === "string" ? sp.demo : undefined; // sample mode only: ?demo=applied | failed
   const live = p.config.stages[p.config.stages.length - 1];
   const has = !!p.config.tools?.pushContent;
-  const found = has ? await getContentPreview(p.repo, live.id) : null;
-  const failure = has ? await getLatestFailure(p.repo) : null;
+  const found = has ? await getContentPreview(p.repo, live.id, demo) : null;
+  const failure = has ? await getLatestFailure(p.repo, demo) : null;
   const problem = previewProblem(found?.ref, live.id);
   const isOwner = viewer.role === "code-owner";
   const stages = p.config.stages;
@@ -75,6 +76,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
           ) : null}
           <ContentPushButtons
             repo={p.repo}
+            done={!!applied}
             codeWaiting={p.lastKnown !== null && p.waiting.length > 0}
             approved={!!p.extras.approval}
             stageId={live.id}

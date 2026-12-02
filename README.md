@@ -5,6 +5,7 @@
 ### Every site. Every stage. One calm screen.
 
 **The friendly deploy dashboard for teams who run lots of websites.**
+Used end to end on a real WordPress site, from local to staging to live, including backups and rollback.
 Code moves **local → staging → live** with big, plain-English buttons.
 Anyone on the team can update staging. Only code owners can put anything live.
 Every live push saves a backup first, and undo is one click.
@@ -31,6 +32,19 @@ Every live push saves a backup first, and undo is one click.
 - **Queue instead of locked buttons.** Press a button while something runs and your run waits in line and starts by itself. Tick boxes never lock.
 - **Fail loudly, with the reason.** A stopped or failed run is shown in red with why, a link to the run, and whether anything was written to live. A disabled button always says why.
 - **One-run Put live with the go-live check.** Code and ticked content go live in a single run, after the go-live check. **Projects must copy the regenerated [`engine/workflow/stagedirector-full.yml`](engine/workflow/stagedirector-full.yml) into their repo to get push content.**
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/content-review.png" alt="Review page with rows ticked, including a will-unpublish group"><br><sub><b>Choose rows</b>: a tick on every row, and rows that would unpublish in their own group</sub></td>
+<td width="50%"><img src="docs/screenshots/content-result.png" alt="Result page: Written to live site, the rows and the backup"><br><sub><b>Result</b>: what was written, and where the backup is</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/content-queued.png" alt="A preview queued behind a running update, with Cancel queued"><br><sub><b>Queued, not locked</b>: your press waits in line and can be cancelled</sub></td>
+<td width="50%"><img src="docs/screenshots/content-failed.png" alt="A failed apply in red, with the reason and nothing was written to live"><br><sub><b>Fail loudly</b>: the reason, the run link, and whether anything was written</sub></td>
+</tr>
+</table>
+
+<sub>All screenshots are sample data.</sub>
 
 Details: [CHANGELOG](CHANGELOG.md).
 

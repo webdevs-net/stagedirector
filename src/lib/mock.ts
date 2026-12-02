@@ -1,5 +1,6 @@
 // Mock data source for the UI. The data-layer session swaps these functions
 // for real GitHub-backed ones with the same signatures.
+import { whyCannotQueue } from "./runBlock";
 import type {
   ActivityEvent,
   PushRequest,
@@ -347,7 +348,9 @@ export async function getActiveRuns(): Promise<ActiveRun[]> {
 export async function startRun(repo: string, stageId: string, kind: RunKind): Promise<ActiveRun | { error: string }> {
   const p = PROJECTS.find((x) => x.repo === repo);
   if (!p) return { error: "No such project" };
-  if ([...RUNS.values()].some((r) => r.repo === repo && tick(r).state === "running")) return { error: "Something is already running here" };
+  // A press while a run is going waits in line behind it (one waiting place), like on GitHub.
+  const full = whyCannotQueue([...RUNS.values()].map(tick), repo);
+  if (full) return { error: full.text };
   const stage = p.config.stages.find((s) => s.id === stageId) ?? p.config.stages[1];
   if (kind !== "clear-cache" && kind !== "snapshot" && PINS.has(`${repo}|${stage.id}`)) return { error: `${stage.name} is pinned. Unpin it first.` };
   const run: ActiveRun = {
@@ -414,7 +417,7 @@ export async function answerDemoRequest(repo: string, id: string, actor: string,
 }
 
 /** Demo data for the Content card and the review page (sample mode only): a fresh preview of the example site. */
-export function sampleContentPreview(repo: string, stageId: string): import("./github/data").ContentPreviewView | null {
+export function sampleContentPreview(repo: string, stageId: string, demo?: string): import("./github/data").ContentPreviewView | null {
   if (repo !== "example-org/example-site" || stageId !== "live") return null;
   const items = [
     { kind: "update" as const, id: "101", type: "page", title: "Spring menu" },
@@ -424,11 +427,19 @@ export function sampleContentPreview(repo: string, stageId: string): import("./g
     { kind: "unpublish" as const, id: "105", type: "post", title: "Old sale banner" },
   ];
   const counts = { update: 3, create: 1, unpublish: 1, "newer-here": 0, mismatch: 0, "only-here": 0, "missing-upload": 0 };
+  const applied = demo === "applied";
   return {
-    ref: { runId: 1001, stageId, passed: true, at: ago(5), export: "/srv/content/export.json", sha: "a".repeat(64), newest: true, applied: false },
+    ...(applied ? { applied: { runId: 1002, url: "https://github.com/example-org/example-site/actions/runs/1002", at: ago(1), result: { backup: "/srv/backups/example-site/content-before-apply.json", counts: "update=3 create=1", ticked: null } } } : {}),
+    ref: { runId: 1001, stageId, passed: true, at: ago(5), export: "/srv/content/export.json", sha: "a".repeat(64), newest: true, applied },
     preview: { export: "/srv/content/export.json", sha: "a".repeat(64), items, counts, empty: null },
     commit: sha(2),
     url: "https://github.com/example-org/example-site/actions/runs/1001",
     state: "passed",
   };
+}
+
+/** Demo failure for the Push content page (sample mode, `?demo=failed`): the gate stopped an apply before any write. */
+export function sampleFailure(demo?: string): import("./runFailure").RunFailure | null {
+  if (demo !== "failed") return null;
+  return { runId: 1003, url: "https://github.com/example-org/example-site/actions/runs/1003", what: "apply", at: ago(2), job: "Check rules", step: "Check the preview", reason: "Preview run 1001 is no longer the newest, or was already applied. Run a preview again.", nothingWritten: true };
 }

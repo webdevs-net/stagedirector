@@ -19,6 +19,34 @@ const shots = [
 ];
 
 const browser = await chromium.launch();
+// Push content, all from sample data: rows ticked (with a "will unpublish" group), the result, a failed run, and a queued press.
+{
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2, colorScheme: "light" });
+  await ctx.addInitScript(() => { const s = () => { const st = document.createElement("style"); st.textContent = "nextjs-portal{display:none!important}"; document.head.appendChild(st); }; document.readyState === "loading" ? addEventListener("DOMContentLoaded", s) : s(); });
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 1440, height: 1500 }); // tall, so the sticky header stays at the top
+  await page.goto(`${BASE}${MP}/content`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^Tick all 1$/ }).click(); // the one "will unpublish" row
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/content-review.png` });
+  await page.setViewportSize({ width: 1440, height: 1250 });
+  await page.goto(`${BASE}${MP}/content?demo=applied`, { waitUntil: "networkidle" });
+  await page.screenshot({ path: `${OUT}/content-result.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${BASE}${MP}/content?demo=failed`, { waitUntil: "networkidle" });
+  await page.screenshot({ path: `${OUT}/content-failed.png` });
+  // Queued: start an update, then press Preview while it runs.
+  await page.goto(BASE + MP, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Update staging from (the )?main/ }).click();
+  await page.waitForTimeout(1500);
+  await page.goto(`${BASE}${MP}/content`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^1\. Preview$/ }).click();
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${OUT}/content-queued.png` });
+  console.log("saved content-review, content-result, content-failed, content-queued");
+  await page.waitForTimeout(25_000); // let the sample runs finish
+  await ctx.close();
+}
 for (const [mode, viewport] of [["", { width: 1440, height: 1000 }], ["-phone", { width: 390, height: 844 }]]) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, colorScheme: "light" });
   const page = await ctx.newPage();
@@ -45,4 +73,5 @@ for (const [mode, viewport] of [["", { width: 1440, height: 1000 }], ["-phone", 
   console.log("saved", `running${mode}.png`, `updating${mode}.png`);
   await ctx.close();
 }
+
 await browser.close();
