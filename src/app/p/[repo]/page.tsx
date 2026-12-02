@@ -16,6 +16,8 @@ import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
 import { getActivity, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
+import { goLiveCheckOf } from "@/lib/goLiveCheck";
+import { GoLiveCheckBanner } from "@/components/GoLiveCheckBanner";
 import { isRefusedNote } from "@/lib/refusal";
 import { UnsavedWorkBanner } from "@/components/UnsavedWorkBanner";
 import { BuildFromTag } from "@/components/BuildFromTag";
@@ -74,6 +76,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           unsavedWorkOf(f.note) && f.stageId ? (
             <UnsavedWorkBanner key={f.id} repo={p.repo} stageId={f.stageId} stageName={stageNameOf(f.stageId)} work={unsavedWorkOf(f.note)!} historyHref={`${base}/history${q}`}
               canOverwrite={(stages.find((s) => s.id === f.stageId)?.pushers === "code-owners" ? isOwner : viewer.role !== "viewer")} />
+          ) : goLiveCheckOf(f.note) && f.stageId ? (
+            <GoLiveCheckBanner key={f.id} repo={p.repo} stageId={f.stageId} stageName={stageNameOf(f.stageId)} failure={goLiveCheckOf(f.note)!} historyHref={`${base}/history${q}`}
+              canOverride={isOwner} />
           ) : (
             <Banner key={f.id} kind={isRefusedNote(f.note) ? "refused" : "undid"} title={`${stageNameOf(f.stageId)} ${verbOf(f)}`} detail={f.note && !f.note.startsWith("http") ? f.note : "The run on GitHub failed. Nothing new is on this stage."} action={{ label: "Why?", href: `${base}/history${q}` }} />
           )

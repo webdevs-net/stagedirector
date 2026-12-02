@@ -270,8 +270,14 @@ jobs:
           # content-preview of this stage at this commit that passed, at most a day old, the newest preview,
           # and not used by another apply since. Its export and sha come from its "Content preview" annotation;
           # the apply command checks the file's sha before writing anything.
+          # Put live (deploy on the last stage) may carry the same: "Put live with this content" applies that
+          # preview's export right after the code, in the same run (engine/contract.md "Put live with content").
           CONTENT_EXPORT=""; CONTENT_SHA=""; PREVIEW_RUN=""
-          if [ "$ACTION" = content-apply ]; then
+          if [ "$ACTION" = deploy ] && [ -n "${IN_PREVIEW_RUN:-}" ]; then
+            [ "$IS_LAST" = true ] || fail "Only Put live on the last stage can carry content, not '$STAGE'."
+            [ -n "$(jq -r '.tools.pushContent.apply // empty' "$CFG")" ] || fail "No tools.pushContent.apply command in stagedirector.yml."
+          fi
+          if [ "$ACTION" = content-apply ] || { [ "$ACTION" = deploy ] && [ -n "${IN_PREVIEW_RUN:-}" ]; }; then
             PREVIEW_RUN="${IN_PREVIEW_RUN:-}"
             [[ "$PREVIEW_RUN" =~ ^[0-9]{1,15}$ ]] || fail "Apply needs the preview run it applies (preview_run). Run a preview first."
             WID="$(api "repos/$REPO/actions/runs/$GITHUB_RUN_ID" --jq '.workflow_id')"
@@ -296,7 +302,8 @@ jobs:
             CONTENT_SHA="$(sed -n 's/.*sha=\([0-9a-f]\{64\}\).*/\1/p' <<<"$NOTE")"
             [ -n "$CONTENT_EXPORT" ] && [ -n "$CONTENT_SHA" ] || fail "Preview run $PREVIEW_RUN recorded no export. Run a preview again."
             echo "- Applies preview run $PREVIEW_RUN: \`$CONTENT_EXPORT\` (sha256 ${CONTENT_SHA:0:12}…), approved by $ACTOR" >> "$GITHUB_STEP_SUMMARY"
-            APPROVED_BY="$ACTOR"; APPROVED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            # A plain Apply is approved by whoever presses it; Put live keeps the commit's own approval.
+            if [ "$ACTION" = content-apply ]; then APPROVED_BY="$ACTOR"; APPROVED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; fi
           fi
 
           # ---- strict order ------------------------------------------------------------
@@ -554,6 +561,13 @@ jobs:
           CONTENT_PREVIEW_CMD="$(jq -r '.pushContent.preview // empty' <<<"$TOOLS_JSON")"
           CONTENT_APPLY_CMD="$(jq -r '.pushContent.apply // empty' <<<"$TOOLS_JSON")"
           PREFLIGHT_CMD="$(jq -r '.preflight // empty' <<<"$TOOLS_JSON")"
+          apply_content() { # apply_content: write the previewed export to this stage. Sets RC, BACKUP, COUNTS, REC.
+            export STAGEDIRECTOR_CONTENT_EXPORT="$CONTENT_EXPORT" STAGEDIRECTOR_CONTENT_SHA="$CONTENT_SHA" STAGEDIRECTOR_PREVIEW_RUN="$PREVIEW_RUN"
+            run_cmd content-apply "$(fill "$CONTENT_APPLY_CMD" "")"; RC=$?
+            BACKUP="$( { grep -oE '^STAGEDIRECTOR_BACKUP=[A-Za-z0-9._~/@:+-]+' "$LOG" || true; } | tail -1 | cut -d= -f2-)"
+            COUNTS="$( { grep -E '^STAGEDIRECTOR_CONTENT_COUNTS=' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -cd 'A-Za-z0-9=_ -' | cut -c1-300)"
+            REC="preview run $PREVIEW_RUN, export $CONTENT_EXPORT (sha256 ${CONTENT_SHA:0:12}), backup ${BACKUP:-none}, ${COUNTS:-no counts}, approved by $APPROVED_BY, requested by $REQUESTED_BY"
+          }
           export STAGEDIRECTOR=1 STAGEDIRECTOR_STAGE="$STAGE" STAGEDIRECTOR_COMMIT="$COMMIT" \
                  STAGEDIRECTOR_ACTOR="$ACTOR" STAGEDIRECTOR_REQUESTED_BY="$REQUESTED_BY" STAGEDIRECTOR_RUN_URL="$RUN_URL" \
                  STAGEDIRECTOR_NO_DOWNTIME="${NO_DOWNTIME:-0}"
@@ -680,12 +694,7 @@ jobs:
             # and print STAGEDIRECTOR_CONTENT_COUNTS=<k=n ...>. Exit 2 = refused before writing.
             [ -n "$CONTENT_APPLY_CMD" ] || { say "No pushContent.apply command."; exit 1; }
             [ -n "$CONTENT_EXPORT" ] && [ -n "$CONTENT_SHA" ] || { say "No previewed export to apply."; exit 1; }
-            export STAGEDIRECTOR_CONTENT_EXPORT="$CONTENT_EXPORT" STAGEDIRECTOR_CONTENT_SHA="$CONTENT_SHA" STAGEDIRECTOR_PREVIEW_RUN="$PREVIEW_RUN"
-            run_cmd content-apply "$(fill "$CONTENT_APPLY_CMD" "")"; RC=$?
-            BACKUP="$( { grep -oE '^STAGEDIRECTOR_BACKUP=[A-Za-z0-9._~/@:+-]+' "$LOG" || true; } | tail -1 | cut -d= -f2-)"
-            COUNTS="$( { grep -E '^STAGEDIRECTOR_CONTENT_COUNTS=' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -cd 'A-Za-z0-9=_ -' | cut -c1-300)"
-            # The record of this apply: what, from which preview, backup, counts, who approved it.
-            REC="preview run $PREVIEW_RUN, export $CONTENT_EXPORT (sha256 ${CONTENT_SHA:0:12}), backup ${BACKUP:-none}, ${COUNTS:-no counts}, approved by $APPROVED_BY, requested by $REQUESTED_BY"
+            apply_content # sets RC, BACKUP, COUNTS and REC (the record: what, which preview, backup, counts, who approved)
             if [ "$RC" -eq 2 ]; then say "Content apply refused before writing anything on $STAGE ($REC)."; exit 1; fi
             if [ "$RC" -ne 0 ]; then
               echo "::error title=Content apply failed::$REC"
@@ -718,6 +727,26 @@ jobs:
             ;;
 
           deploy)
+            # Go-live check first (tools.preflight, read-only): on the last stage, Put live stops before it
+            # changes anything when the check fails, unless a person pressed "Put live anyway" (the one-shot
+            # Overwrite OK for this commit).
+            if [ "$IS_LAST" = true ] && [ -n "$PREFLIGHT_CMD" ]; then
+              run_cmd preflight "$(fill "$PREFLIGHT_CMD" "")"; PF=$?
+              { echo; echo "| Go-live check | Result | Detail |"; echo "|---|---|---|"
+                { grep -E '^STAGEDIRECTOR_PREFLIGHT=' "$LOG" || true; } | cut -d= -f2- | tr -d '|' \
+                  | awk -F'\t' '{ printf "| %s | %s | %s |\n", $1, $2, $3 }'; } >> "$GITHUB_STEP_SUMMARY"
+              if [ "$PF" -ne 0 ]; then
+                FAILED="$( { grep -E '^STAGEDIRECTOR_PREFLIGHT=' "$LOG" || true; } | cut -d= -f2- | awk -F'\t' '$2=="fail"{print $1}' | paste -sd, - | sed 's/,/, /g')"
+                if [ "${OVERWRITE:-false}" = true ]; then
+                  say "Go-live check failed (${FAILED:-see above}), but $REQUESTED_BY pressed Put live anyway for ${COMMIT:0:7}."
+                else
+                  # The dashboard reads this annotation (src/lib/goLiveCheck.ts): keep the title and "Failed: …".
+                  echo "::error title=Go-live check failed::Go-live check failed for $STAGE, so nothing was put live. Failed: ${FAILED:-unknown}"
+                  say "Go-live check failed for $STAGE (${FAILED:-see above}). Nothing changed. Fix it, or press Put live anyway in Stage Director."
+                  exit 1
+                fi
+              fi
+            fi
             PAYLOAD="$(jq -n --arg r "$REQUESTED_BY" --arg a "$APPROVED_BY" --arg run "$RUN_URL" '{requestedBy: $r, approvedBy: $a, runUrl: $run}')"
             DEP_ID="$(jq -n --arg ref "$COMMIT" --arg env "$STAGE" --argjson p "$PAYLOAD" --argjson prod "$IS_LAST" \
                        '{ref: $ref, environment: $env, task: "deploy", auto_merge: false, required_contexts: [],
@@ -749,6 +778,20 @@ jobs:
               set_status "$DEP_ID" success "Deployed by ${REQUESTED_BY} backup=${BACKUP:-none}"
               clear_cache
               say "Deployed ${COMMIT:0:7} to $STAGE."
+              if [ -n "$CONTENT_EXPORT" ]; then
+                # Same run, after the code: the pages and posts the preview showed. The code stays live
+                # whatever happens here; a failed apply says how to restore the rows it touched.
+                apply_content
+                if [ "$RC" -eq 2 ]; then say "Code is live. Content apply refused before writing anything ($REC). Apply it from the Push content page."; exit 1; fi
+                if [ "$RC" -ne 0 ]; then
+                  echo "::error title=Content apply failed::$REC"
+                  say "Code is live, but the content apply FAILED (exit $RC). Restore rows from the backup: ${BACKUP:-none printed}. ($REC)"; exit 1
+                fi
+                echo "::notice title=Content applied::$REC"
+                say "Content applied to $STAGE: $REC."
+                clear_cache
+                smoke || { say "Content applied, but the smoke test FAILED. Backup: ${BACKUP:-none}."; exit 1; }
+              fi
               exit 0
             fi
 

@@ -243,3 +243,22 @@ describe("check before going live (preflight)", () => {
     expect(decide({ config: withPre, stageId: last, action: "preflight", actor: "v", role: "viewer" }).allowed).toBe(false);
   });
 });
+
+describe("Put live with this content", () => {
+  const withPush: ProjectConfig = { ...config, tools: { ...config.tools, pushContent: { preview: "p", apply: "a" } } };
+  const last = config.stages[config.stages.length - 1];
+  const commit = "a".repeat(40);
+  const approval = { stageId: last.id, commit, by: "ryan", at: "2026-12-01T20:00:00Z" } as never;
+  const preview = { runId: 5, stageId: last.id, passed: true, export: "/x.json", sha: "b".repeat(64), newest: true, applied: false, at: new Date().toISOString(), commit } as never;
+  const base = { config: withPush, stageId: last.id, action: "deploy" as const, commit, approval, previousStageCommit: commit, preview, withContent: true };
+  it("a code owner in person, with an approved commit and a good preview", () => {
+    expect(decide({ ...base, actor: "ryan", role: "code-owner" })).toEqual({ allowed: true, recordAs: "action" });
+  });
+  it("never for a Claude session, a developer, a stale preview, or without the commands", () => {
+    expect(decide({ ...base, actor: "claude:ryan", role: "code-owner" }).allowed).toBe(true); // recorded as a request, never run
+    expect(decide({ ...base, actor: "claude:ryan", role: "code-owner" })).toMatchObject({ recordAs: "request" });
+    expect(decide({ ...base, actor: "dev", role: "developer" }).allowed).toBe(false);
+    expect(decide({ ...base, actor: "ryan", role: "code-owner", preview: { ...(preview as object), applied: true } as never }).allowed).toBe(false);
+    expect(decide({ ...base, actor: "ryan", role: "code-owner", config }).allowed).toBe(false);
+  });
+});

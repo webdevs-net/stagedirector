@@ -167,7 +167,7 @@ export type ActionInput = {
   answers?: string;
   /** Deploy only: a person OK'd replacing work that exists only on this stage. */
   overwrite?: boolean;
-  /** content-apply only: the preview run the person looked at. */
+  /** content-apply, or deploy on the last stage ("Put live with this content"): the preview run the person looked at. */
   previewRun?: number;
 };
 
@@ -240,12 +240,18 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
 
   // content-apply: the server finds the preview itself (from GitHub), never trusts the browser's view of it.
   let preview: PreviewRef | null = null;
-  if (input.action === "content-apply") {
+  const withContent = input.action === "deploy" && !!input.previewRun;
+  if (withContent && actor.startsWith("claude:")) return { ok: false, status: 403, error: "A Claude session can never put content live; a code owner must press the button" };
+  if (input.action === "content-apply" || withContent) {
     if (!gh) return { ok: false, status: 503, error: "GitHub is not connected (sample mode)" };
     if (!input.previewRun) return { ok: false, status: 400, error: "Run a preview first; Apply only uses an export a preview showed" };
     const found = await contentPreviewFresh(gh, input.repo, input.stageId);
     preview = found?.ref.runId === input.previewRun ? found.ref : found ? { ...found.ref, runId: input.previewRun, newest: false } : null;
-    if (preview && preview.runId === found?.ref.runId) input = { ...input, commit: found.commit };
+    // Apply takes the commit the preview ran at. Put live keeps its own commit, and the preview must match it.
+    if (input.action === "content-apply" && preview && preview.runId === found?.ref.runId) input = { ...input, commit: found.commit };
+    if (withContent && found && input.commit && found.commit !== input.commit) {
+      return { ok: false, status: 409, error: `The preview was made at ${found.commit.slice(0, 7)}, but Put live is for ${input.commit.slice(0, 7)}. Run a new preview.` };
+    }
   }
 
   const decision = decide({
@@ -259,6 +265,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
     approval,
     pinned: stages[idx].pinned,
     preview,
+    withContent,
   });
   if (!decision.allowed) return { ok: false, status: 403, error: decision.reason };
 
@@ -338,7 +345,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
       action: RUN_ACTIONS[input.action as keyof typeof RUN_ACTIONS],
       requestedBy: actor,
       gateRunner: config.gateRunner,
-      ...(input.action === "content-apply" && preview ? { previewRun: preview.runId } : {}),
+      ...((input.action === "content-apply" || withContent) && preview ? { previewRun: preview.runId } : {}),
     });
   } catch (e) {
     const why = startRunRefusal(e, input.repo, config.branch);

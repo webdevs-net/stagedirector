@@ -215,6 +215,25 @@ The workflow puts the checks in a table in the run summary. Useful checks: the p
 default branch; that commit was deployed there; the last stage has no server edits; plugins and settings match
 between the stages; a recent backup exists. Example: Maria's Place `scripts/preflight.sh`.
 
+## Put live with the go-live check and with content
+
+Two additions to a deploy on the **last** stage, so a go-live is one run:
+
+- **Go-live check first.** When the project has `tools.preflight`, Put live runs it before anything changes. Exit
+  `0` continues. Anything else stops the run, exit `1`, nothing changed, with the annotation
+  `::error title=Go-live check failed::Go-live check failed for <stage>, so nothing was put live. Failed: a, b`
+  (the dashboard reads it, `src/lib/goLiveCheck.ts`). A code owner can press **Put live anyway**: the same one-shot
+  OK as Overwrite anyway, for that commit. It also lets the deploy replace server edits.
+- **Put live with this content** (`tools.pushContent`). The dashboard sends `preview_run` with the deploy. The gate
+  checks that preview like an Apply (a passed content preview of this stage at this exact commit, the newest, at
+  most a day old, not applied since, by a code owner in person, never a Claude session). After the code deploys and
+  its smoke test passes, the same run applies that export (`tools.pushContent.apply`, same contract as
+  `content-apply`). **The code stays live whatever happens to the content:** a refused or failed apply ends the run
+  as failed with the backup path in the summary, and nothing rolls the code back.
+
+Order of one run: go-live check, backup and code, settings and data steps (the deploy command), smoke test, content
+apply, cache clear, smoke test.
+
 ## `tools.clearCache`
 
 Clears the stage's caches (`STAGEDIRECTOR_STAGE`). Idempotent. Failure is reported
