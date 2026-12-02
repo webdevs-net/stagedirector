@@ -29,6 +29,7 @@ export function CheckPanel({ repoSlug, stageId, stageName, when, auto = false }:
   }, [auto]);
 
   const ok = results?.every((r) => r.ok);
+  const partly = ok && results?.some((r) => r.locked?.length);
   return (
     <section aria-labelledby={`checks-${stageId}-${when}`} className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -43,13 +44,13 @@ export function CheckPanel({ repoSlug, stageId, stageName, when, auto = false }:
       {results && results.length === 0 && !err && <p className="text-muted">No checks set up for this project. Add <code>checks:</code> to stagedirector.yml.</p>}
       {results && results.length > 0 && (
         <>
-          <p aria-live="polite" className={`font-semibold ${ok ? "text-teal-ink" : "text-red-fg"}`}>
-            {ok ? "Everything checked out." : `${results.filter((r) => !r.ok).length} of ${results.length} checks need a look.`}
+          <p aria-live="polite" className={`font-semibold ${partly ? "text-amber-ink" : ok ? "text-teal-ink" : "text-red-fg"}`}>
+            {partly ? "Nothing failed, but some pages couldn't be opened." : ok ? "Everything checked out." : `${results.filter((r) => !r.ok).length} of ${results.length} checks need a look.`}
           </p>
           <ul className="flex flex-col gap-2">
             {results.map((r) => (
-              <li key={r.name} className={`flex items-start gap-3 rounded-lg px-4 py-3 ${r.ok ? "bg-teal-soft" : "bg-red-soft"}`}>
-                <span className={`mt-0.5 ${r.ok ? "text-teal-fg" : "text-red-fg"}`}><Icon name={r.ok ? "check" : "alert"} /></span>
+              <li key={r.name} className={`flex items-start gap-3 rounded-lg px-4 py-3 ${!r.ok ? "bg-red-soft" : r.locked?.length ? "bg-amber-soft" : "bg-teal-soft"}`}>
+                <span className={`mt-0.5 ${!r.ok ? "text-red-fg" : r.locked?.length ? "text-amber-ink" : "text-teal-fg"}`}><Icon name={r.ok && !r.locked?.length ? "check" : "alert"} /></span>
                 <span className="flex flex-col">
                   <span className="font-semibold">{r.name}</span>
                   <span className="text-[15px] text-soft">{r.detail}</span>

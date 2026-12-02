@@ -27,7 +27,7 @@ export function ScreenPairs({
   if (!screens || !screens.shots.some((s) => s.file)) {
     return (
       <div className="rounded-lg bg-chip p-5 text-muted" data-testid="no-screens">
-        No screenshots yet. They are taken after the next update to {afterName.toLowerCase()}.
+        No pictures of the site yet. Stage Director takes them the next time {afterName.toLowerCase()} is updated.
       </div>
     );
   }

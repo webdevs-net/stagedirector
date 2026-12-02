@@ -28,10 +28,13 @@ export default async function ReviewPage({ params, searchParams }: PageProps) {
         <p className="rounded-xl bg-card p-6 text-muted">Nothing is waiting for {last.name.toLowerCase()}.</p>
       ) : (
         <Card aria-labelledby="ba-title" className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="ba-title" className="text-xl font-semibold">{w.siteTools ? <>Before &amp; after</> : "What changes"}</h2>
-            <span className="font-medium text-muted">{c.title} · {idx + 1} of {p.waiting.length}</span>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium text-muted">Change {idx + 1} of {p.waiting.length}</span>
+            <h2 id="ba-title" className="text-xl font-semibold">{c.title}</h2>
+            {c.summary && c.summary !== c.title && <p className="text-soft">{c.summary}</p>}
+            {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="w-fit text-[15px] font-medium text-blue-fg underline">Full details on GitHub</a>}
           </div>
+          {w.siteTools && <h3 className="font-semibold">How the site looks: live now, and after this change</h3>}
           {w.siteTools && <ScreenPairs
             screens={screens}
             slug={slug}
@@ -42,13 +45,16 @@ export default async function ReviewPage({ params, searchParams }: PageProps) {
             size={size}
             sizeHref={(s) => `${base}/review?i=${idx}${s === "phone" ? "&size=phone" : ""}${q ? "&as=developer" : ""}`}
           />}
-          <p className="text-soft">{c.summary}</p>
-          <nav aria-label="Changes" className="flex flex-wrap gap-2">
-            {p.waiting.map((w, i) => (
-              <ButtonLink key={w.pr || w.commit} href={`${base}/review?i=${i}${q ? "&as=developer" : ""}`} tone={i === idx ? "blue" : "plain"} className="rounded-full">
-                {i + 1}
-              </ButtonLink>
-            ))}
+          <nav aria-label="Changes" className="flex flex-wrap items-center gap-2">
+            {idx > 0 && <ButtonLink href={`${base}/review?i=${idx - 1}${q ? "&as=developer" : ""}`} tone="plain">← Previous change</ButtonLink>}
+            {idx < p.waiting.length - 1 && <ButtonLink href={`${base}/review?i=${idx + 1}${q ? "&as=developer" : ""}`} tone="plain">Next change →</ButtonLink>}
+            <span className="flex flex-wrap gap-1.5" aria-label="Jump to a change">
+              {p.waiting.map((w, i) => (
+                <ButtonLink key={w.pr || w.commit} href={`${base}/review?i=${i}${q ? "&as=developer" : ""}`} tone={i === idx ? "blue" : "plain"} className="min-w-11 rounded-full" aria-label={`Change ${i + 1}: ${w.title}`} title={w.title}>
+                  {i + 1}
+                </ButtonLink>
+              ))}
+            </span>
           </nav>
         </Card>
       )}
