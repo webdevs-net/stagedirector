@@ -195,6 +195,23 @@ no newer preview and no apply since. It passes `STAGEDIRECTOR_CONTENT_EXPORT`, `
 - print `STAGEDIRECTOR_CONTENT_COUNTS=<kind>=<n> …`;
 - exit `0` on success, anything else on failure (the backup path is shown; there is no automatic restore).
 
+**Choosing rows.** On the Push content page every `update`, `create` and `type-clash` row has a tick (updates and
+creates start ticked, type clashes unticked). The dashboard sends the ticked ids as workflow input `content_ids`
+(comma-separated), and the gate hands them to the command as:
+
+- `STAGEDIRECTOR_CONTENT_IDS=<id,id,…>`: write only these rows. **Empty or unset = every `update` and `create`
+  row, no type clash**, exactly as before selection existed (the dashboard sends it empty when the ticks equal that
+  default, so older commands keep working).
+- `STAGEDIRECTOR_CONTENT_CLASH_IDS=<id,id,…>`: the ticked ids that are `type-clash` rows. A type clash is written
+  only when its id is in this list: ticking it is the opt-in. Unset or empty = write none.
+
+The preview's `Content preview` annotation carries `ids=<every update, create and type-clash id>` and
+`clash=<the type-clash ids>`. The gate refuses (nothing written) when `content_ids` is not a list of ids
+(`[A-Za-z0-9_-]`, at most 40 characters each, at most 5000) or any id is not in the preview's `ids=`; a preview made
+before `ids=` existed cannot be used with a selection (run a new preview). The command should still skip an id it
+does not find in the export. A workflow file that predates `content_ids` makes the dashboard refuse to start an
+apply with ticks, rather than apply everything.
+
 The run records preview run, export, sha, backup, counts, approved by (the code owner who pressed Apply) and
 requested by in its summary and a `Content applied` annotation. After `0` the workflow clears the cache and runs
 the smoke test. Example (WordPress): Maria's Place `scripts/content-push.sh preview|apply`, wrapping

@@ -22,6 +22,10 @@ describe("blocked button gives its reason", () => {
     expect(contentBlock("apply", { ...free, canApply: false, applyNote: "That preview is over a day old. Run a new one." })!.text).toMatch(/over a day old/);
     expect(contentBlock("apply", { ...free, hasPreview: false, canApply: false })!.text).toMatch(/Run a preview first/);
   });
+  it("says when no row is ticked", () => {
+    expect(contentBlock("apply", { ...free, selected: 0 })!.text).toMatch(/No row is ticked/);
+    expect(contentBlock("apply", { ...free, selected: 3 })).toBeNull();
+  });
   it("explains an empty preview, and a sending press", () => {
     expect(contentBlock("put-live", { ...free, changes: 0 })!.text).toMatch(/changes no pages or posts/);
     expect(contentBlock("apply", { ...free, working: true })!.text).toMatch(/Sending/);

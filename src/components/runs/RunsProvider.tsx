@@ -12,9 +12,11 @@ interface RunsCtx {
   runFor: (repo: string) => ActiveRun | undefined;
   /** Ask the server for the runs right now (after a press, a finished run, or coming back to the tab). */
   refresh: () => Promise<void>;
+  /** Show a run the server just returned at once (the run window opens now, not at the next poll). */
+  adopt: (run: ActiveRun) => void;
 }
 
-const Ctx = createContext<RunsCtx>({ runs: [], start: async () => null, stop: async () => null, runFor: () => undefined, refresh: async () => undefined });
+const Ctx = createContext<RunsCtx>({ runs: [], start: async () => null, stop: async () => null, runFor: () => undefined, refresh: async () => undefined, adopt: () => undefined });
 
 export function useRuns() {
   return useContext(Ctx);
@@ -81,7 +83,12 @@ export function RunsProvider({ children, idleMs = 60_000 }: { children: ReactNod
     [refresh],
   );
 
+  const adopt = useCallback((run: ActiveRun) => {
+    setRuns((cur) => [...cur.filter((r) => r.id !== run.id), run]);
+    announceChange();
+  }, []);
+
   const runFor = useCallback((repo: string) => runs.find((r) => r.repo === repo && r.state === "running"), [runs]);
 
-  return <Ctx.Provider value={{ runs, start, stop, runFor, refresh }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ runs, start, stop, runFor, refresh, adopt }}>{children}</Ctx.Provider>;
 }

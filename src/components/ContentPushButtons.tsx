@@ -1,15 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { applyContentAction, putLiveWithContentAction } from "@/app/actions";
 import { Button } from "./ui";
 import { useRuns } from "./runs/RunsProvider";
 import { contentBlock, PREVIEW_HELP, type ContentButton } from "@/lib/runBlock";
+import { CONTENT_KINDS, CONTENT_KIND_LABEL, SELECTABLE_KINDS, clashIds, contentIdsToSend, defaultSelection, type ContentItem, type ContentKind } from "@/lib/contentPush";
 
-/** Preview (anyone who may change the project) and Apply (a code owner, on the preview shown). */
-export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes }: { repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number }) {
-  const { start, runFor, refresh } = useRuns();
+/**
+ * Push content: Preview (anyone who may change the project), then the rows of that preview with a tick on each
+ * row Apply would write, then Apply / Put live (a code owner, on the preview shown, for the ticked rows only).
+ * A run started here opens the same run window as every other run (progress, result, and the reason on failure).
+ */
+export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes, items, previewHeader }: { repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number; items: ContentItem[]; previewHeader: ReactNode }) {
+  const { start, runFor, refresh, adopt } = useRuns();
   const router = useRouter();
   const run = runFor(repo);
   const [error, setError] = useState<string | null>(null);
@@ -17,17 +22,20 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
   const [sure, setSure] = useState(false);
   const [sureLive, setSureLive] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // Ticks: updates and creates start ticked, type clashes start unticked. A new preview starts over.
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(defaultSelection(items)));
+  useEffect(() => { setPicked(new Set(defaultSelection(items))); setSure(false); setSureLive(false); }, [previewRun]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // "started 3 minutes ago" stays true while the page sits open.
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
 
-  const state = { run, working, canApply, applyNote, changes, hasPreview: !!previewRun };
+  const state = { run, working, canApply, applyNote, changes, hasPreview: !!previewRun, selected: picked.size };
   const why = (b: ContentButton) => contentBlock(b, state, now);
   const off = (b: ContentButton) => !!why(b);
+  const clashPicked = clashIds([...picked], items).length;
 
-  // "Something is already running" is not a failure: it blocks, and the reason sits beside the button.
   const line = (key: string, lead: string, w: { text: string; url?: string; linkLabel?: string }) => (
     <p key={key} role="status" className="text-[15px] text-muted">
       <span className="font-medium text-ink">{lead}</span> {w.text}{" "}
@@ -42,58 +50,119 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
     return w ? line(b, `${label} is off.`, w) : null;
   };
 
+  /** The ids to send, or an error shown to the person. */
+  const ids = (): string | null => {
+    try { return contentIdsToSend([...picked], items); } catch (e) { setError((e as Error).message); return null; }
+  };
+
   const preview = async () => {
     setError(null); setWorking(true);
     try { setError(await start(repo, stageId, "content-preview")); } catch { setError("Could not start it. Try again."); } finally { setWorking(false); refresh(); }
   };
   const apply = async () => {
     if (!previewRun) return;
+    const chosen = ids();
+    if (chosen === null) return;
     setError(null); setWorking(true);
     try {
-      const r = await applyContentAction(repo, stageId, previewRun);
-      if ("error" in r) setError(r.error); else router.refresh();
+      const r = await applyContentAction(repo, stageId, previewRun, chosen);
+      if ("error" in r) setError(r.error); else { adopt(r); router.refresh(); }
     } catch { setError("Could not start it. Try again."); } finally { setWorking(false); setSure(false); refresh(); }
   };
 
   const putLive = async () => {
     if (!previewRun) return;
+    const chosen = ids();
+    if (chosen === null) return;
     setError(null); setWorking(true);
     try {
-      const r = await putLiveWithContentAction(repo, stageId, previewRun);
-      if ("error" in r) setError(r.error); else router.refresh();
+      const r = await putLiveWithContentAction(repo, stageId, previewRun, chosen);
+      if ("error" in r) setError(r.error); else { adopt(r); router.refresh(); }
     } catch { setError("Could not start it. Try again."); } finally { setWorking(false); setSureLive(false); refresh(); }
   };
 
+  const toggle = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const setKind = (k: ContentKind, on: boolean) => setPicked((cur) => { const n = new Set(cur); for (const i of items) if (i.kind === k) { if (on) n.add(i.id); else n.delete(i.id); } return n; });
+  const tickable = canApply && !run && !working;
+  const n = picked.size;
+  const rowsNote = `${n} ${n === 1 ? "row" : "rows"} ticked${clashPicked ? `, ${clashPicked} of them would change what live shows` : ""}`;
+
   return (
-    <div className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button tone="blue" disabled={off("preview")} onClick={preview}>1. Preview</Button>
-        {!sure ? (
-          <Button tone="teal" disabled={off("apply")} onClick={() => setSure(true)}>2. Apply this preview</Button>
-        ) : (
-          <>
-            <Button tone="red" disabled={off("confirm")} onClick={apply}>Yes, write run #{previewRun} to live</Button>
-            <Button onClick={() => setSure(false)}>Cancel</Button>
-          </>
-        )}
+    <>
+      <div className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button tone="blue" disabled={off("preview")} onClick={preview}>1. Preview</Button>
+          {!sure ? (
+            <Button tone="teal" disabled={off("apply")} onClick={() => setSure(true)}>2. Apply {previewRun ? `${n} ticked` : "this preview"}</Button>
+          ) : (
+            <>
+              <Button tone="red" disabled={off("confirm")} onClick={apply}>Yes, write {n} {n === 1 ? "row" : "rows"} of run #{previewRun} to live</Button>
+              <Button onClick={() => setSure(false)}>Cancel</Button>
+            </>
+          )}
+        </div>
+        <p className="text-[15px] text-muted"><span className="font-medium text-ink">Preview</span> {PREVIEW_HELP}</p>
+        {previewRun ? <p className="text-[15px] text-muted">{rowsNote}. Tick the rows below to choose what Apply writes.</p> : null}
+        {sure || sureLive ? <p role="status" className="text-[15px] font-medium text-ink">This writes {rowsNote} to live. Every row is backed up first.</p> : null}
+        {shared ? line("shared", "The buttons are off while this runs.", shared) : null}
+        {reasonLine("preview", "Preview")}
+        {!sure ? reasonLine("apply", "Apply") : reasonLine("confirm", "The red button")}
+        <div className="flex flex-wrap items-center gap-3">
+          {!sureLive ? (
+            <Button tone="teal" disabled={off("put-live")} onClick={() => setSureLive(true)}>3. Put live with this content</Button>
+          ) : (
+            <>
+              <Button tone="red" disabled={off("confirm")} onClick={putLive}>Yes, put the approved update live, then write {n} {n === 1 ? "row" : "rows"} of run #{previewRun}</Button>
+              <Button onClick={() => setSureLive(false)}>Cancel</Button>
+            </>
+          )}
+          <span className="text-[15px] text-muted">One run: the go-live check, then the code and the ticked content. Each step that has nothing to do is skipped. Needs the approved update.</span>
+        </div>
+        {!sureLive ? reasonLine("put-live", "Put live with this content") : null}
+        {error && !(run && /already running/i.test(error)) ? <p role="alert" className="text-[15px] font-medium text-red-fg">{error}</p> : null}
       </div>
-      <p className="text-[15px] text-muted"><span className="font-medium text-ink">Preview</span> {PREVIEW_HELP}</p>
-      {shared ? line("shared", "The buttons are off while this runs.", shared) : null}
-      {reasonLine("preview", "Preview")}
-      {!sure ? reasonLine("apply", "Apply") : reasonLine("confirm", "The red button")}
-      <div className="flex flex-wrap items-center gap-3">
-        {!sureLive ? (
-          <Button tone="teal" disabled={off("put-live")} onClick={() => setSureLive(true)}>3. Put live with this content</Button>
-        ) : (
-          <>
-            <Button tone="red" disabled={off("confirm")} onClick={putLive}>Yes, put the approved update live, then write run #{previewRun}</Button>
-            <Button onClick={() => setSureLive(false)}>Cancel</Button>
-          </>
-        )}
-        <span className="text-[15px] text-muted">One run: the go-live check, then the code and this content. Each step that has nothing to do is skipped. Needs the approved update.</span>
-      </div>
-      {!sureLive ? reasonLine("put-live", "Put live with this content") : null}
-      {error && !(run && /already running/i.test(error)) ? <p role="alert" className="text-[15px] font-medium text-amber-ink">{error}</p> : null}
-    </div>
+
+      {previewRun ? (
+        <section aria-labelledby="pv-title" className="flex flex-col gap-3">
+          {previewHeader}
+          {CONTENT_KINDS.filter((k) => items.some((i) => i.kind === k)).map((k) => {
+            const rows = items.filter((i) => i.kind === k);
+            const selectable = SELECTABLE_KINDS.includes(k);
+            const ticked = rows.filter((i) => picked.has(i.id)).length;
+            return (
+              <details key={k} className="rounded-xl bg-card border border-line" open={k === "newer-here" || k === "type-clash" || k === "update"}>
+                <summary className="flex min-h-[52px] cursor-pointer items-center justify-between px-5 text-lg font-medium">
+                  <span>{CONTENT_KIND_LABEL[k]}</span><span className="text-muted">{selectable ? `${ticked} of ${rows.length} ticked` : rows.length}</span>
+                </summary>
+                {selectable ? (
+                  <div className="flex flex-wrap gap-2 border-t border-chip px-5 py-2">
+                    <Button disabled={!tickable} onClick={() => setKind(k, true)} className="min-h-11">Tick all {rows.length}</Button>
+                    <Button disabled={!tickable} onClick={() => setKind(k, false)} className="min-h-11">Untick all</Button>
+                    {!canApply ? <span className="self-center text-[15px] text-muted">{applyNote ?? "Only a code owner can choose rows."}</span> : null}
+                  </div>
+                ) : null}
+                <ul className="max-h-[420px] overflow-auto border-t border-chip px-5 py-2 text-[15px]">
+                  {rows.map((i) => (
+                    <li key={`${k}-${i.id}-${i.title}`} className="flex items-center gap-3 py-1">
+                      {selectable ? (
+                        <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3">
+                          <input type="checkbox" className="h-5 w-5 shrink-0 cursor-pointer disabled:cursor-not-allowed" checked={picked.has(i.id)} disabled={!tickable} onChange={() => toggle(i.id)} aria-label={`${picked.has(i.id) ? "Untick" : "Tick"} ${i.title || `row ${i.id}`}`} />
+                          <span className="w-20 shrink-0 font-mono text-muted">{i.id}</span><span className="w-16 shrink-0 text-muted">{i.type}</span><span className="flex-1">{i.title || "(no title)"}</span>
+                          {k === "type-clash" ? <span className="rounded-full bg-amber-soft px-3 py-0.5 text-sm font-medium text-amber-ink">would unpublish or retype on live</span> : null}
+                        </label>
+                      ) : (
+                        <><span className="w-20 shrink-0 font-mono text-muted">{i.id}</span><span className="w-16 shrink-0 text-muted">{i.type}</span><span>{i.title || "(no title)"}</span></>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </section>
+      ) : (
+        <p className="text-muted">No preview yet. Press Preview to see what would change.</p>
+      )}
+    </>
   );
 }

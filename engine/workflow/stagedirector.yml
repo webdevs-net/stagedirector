@@ -53,6 +53,10 @@ on:
         description: content-apply only. The content-preview run whose export a code owner applies
         required: false
         type: string
+      content_ids:
+        description: content-apply only. Comma-separated ids of the preview rows to write (empty = every update and create)
+        required: false
+        type: string
 
 # The called workflow gets exactly these and no more.
 permissions:
@@ -85,6 +89,7 @@ jobs:
       requested_by: ${{ inputs.requested_by }}
       gate_runner: ${{ inputs.gate_runner }}
       preview_run: ${{ inputs.preview_run }}
+      content_ids: ${{ inputs.content_ids }}
     # The stage environments' secrets (SSH key, Tailscale, basic auth, Cloudflare) stay in this
     # project's GitHub Environments; this hands them to the called jobs.
     secrets: inherit

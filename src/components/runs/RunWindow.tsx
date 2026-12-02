@@ -20,7 +20,13 @@ function elapsed(r: ActiveRun, now: number) {
 export function runTitle(r: ActiveRun, short = false) {
   if (r.state === "passed") return r.kind === "clear-cache" ? "Cache cleared" : r.kind === "snapshot" ? "Backup saved" : r.kind === "copy-live" ? `Live copied into ${r.stageName}` : r.kind === "preflight" ? "Ready to go live" : r.kind === "content-preview" ? "Content preview ready" : r.kind === "content-apply" ? `Content pushed to ${r.stageName}` : `${r.stageName} updated`;
   if (r.state === "refused") return refusedTitle(r.kind, r.stageName, short);
-  if (r.state === "failed") return r.kind === "preflight" ? "Not ready to go live: see the checks" : "Something went wrong — undone";
+  if (r.state === "failed") {
+    if (r.kind === "preflight") return "Not ready to go live: see the checks";
+    if (r.kind === "content-preview") return "Preview failed";
+    if (r.failure?.nothingWritten) return short ? "Stopped — nothing written" : "Stopped at the rules check — nothing was written";
+    if (r.kind === "content-apply") return "Apply failed — read why below";
+    return "Something went wrong — undone";
+  }
   if (r.state === "stopped") return "Stopped — nothing changed";
   return `${VERB[r.kind]} ${r.stageName.toLowerCase()}…`;
 }
@@ -47,7 +53,8 @@ export function RunWindow() {
   }, []);
 
   // Auto-collapse finished runs ~10 s after they end.
-  const visible = runs.filter((r) => !gone[r.id] && !(r.finishedAt && now - r.finishedAt > 10_000));
+  // A failure stays until closed (or until a newer run on the project replaces it): nobody should miss it.
+  const visible = runs.filter((r) => !gone[r.id] && !(r.finishedAt && r.state !== "failed" && now - r.finishedAt > 10_000) && !(r.state === "failed" && runs.some((o) => o.repo === r.repo && o.startedAt > r.startedAt)));
   if (visible.length === 0) return null;
   // On phones only the newest run is shown in full; the others start as pills.
   const newest = visible.reduce((a, b) => (b.startedAt > a.startedAt ? b : a)).id;
@@ -95,6 +102,12 @@ export function RunWindow() {
               </>
             )}
             {refused && <p className="text-soft">{r.refusedReason ? `${r.refusedReason} ` : ""}Nothing on {r.stageName.toLowerCase()} changed.</p>}
+            {bad && (
+              <div role="alert" className="rounded-xl bg-card/70 px-3 py-2 text-[15px]">
+                <p className="font-medium text-red-fg">{r.failure?.reason ?? (r.failure?.step ? `The step "${r.failure.step}"${r.failure.job ? ` in ${r.failure.job}` : ""} failed.` : "GitHub gave no reason; the run's log has the detail.")}</p>
+                {r.failure?.nothingWritten && <p className="font-medium">Nothing was written to live.</p>}
+              </div>
+            )}
             {done && <p aria-live="polite" className="text-soft">Took {elapsed(r, now)}.</p>}
             {stopErr[r.id] && <p role="alert" className="font-medium text-red-fg">{stopErr[r.id]}</p>}
             <div className="flex flex-wrap gap-2">
@@ -107,6 +120,7 @@ export function RunWindow() {
               <Link href={done ? `${base}/history` : `${base}/updating?stage=${r.stageId}`} className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-card px-4 font-semibold border border-line">
                 {done ? "See the log" : "Open details"}
               </Link>
+              {bad && r.url && <a href={r.url} target="_blank" rel="noreferrer" className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-card px-4 font-semibold border border-line">Run on GitHub</a>}
               {done && (
                 <button type="button" aria-label="Close" onClick={() => setGone({ ...gone, [r.id]: true })} className="min-h-11 rounded-lg px-4 font-medium text-soft">Close</button>
               )}

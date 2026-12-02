@@ -197,13 +197,13 @@ export async function startRun(repo: string, stageId: string, kind: mock.RunKind
  * "Put live with this content": Put live (the approved commit) and, in the same run after the code, the
  * pages and posts a passed preview showed. A code owner, in person. Same gates as Put live and as Apply.
  */
-export async function putLiveWithContent(repo: string, stageId: string, previewRun: number): Promise<mock.ActiveRun | { error: string }> {
+export async function putLiveWithContent(repo: string, stageId: string, previewRun: number, contentIds = ""): Promise<mock.ActiveRun | { error: string }> {
   if (!live()) return { error: "Sample mode: nothing to put live" };
   if (!Number.isInteger(previewRun) || previewRun <= 0) return { error: "Run a preview first" };
   const login = await gh.currentLogin();
   if (!login) return { error: "Sign in with GitHub first" };
   if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
-  const r = await gh.performAction(login, { repo, stageId, action: "deploy", previewRun });
+  const r = await gh.performAction(login, { repo, stageId, action: "deploy", previewRun, ...(contentIds ? { contentIds } : {}) });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press it in person" };
   return runs.notePending(repo, stageId, "put-live", login);
@@ -364,13 +364,13 @@ export async function getContentPreview(repo: string, stageId: string) {
  * Apply the preview `previewRun` to the last stage. Only a code owner, as a person, on the newest, passed,
  * recent, unused preview (src/lib/auth/permissions.ts decide, checked again by the workflow's gate).
  */
-export async function applyContent(repo: string, stageId: string, previewRun: number): Promise<mock.ActiveRun | { error: string }> {
+export async function applyContent(repo: string, stageId: string, previewRun: number, contentIds = ""): Promise<mock.ActiveRun | { error: string }> {
   if (!live()) return { error: "Sample mode: nothing to apply" };
   if (!Number.isInteger(previewRun) || previewRun <= 0) return { error: "Run a preview first" };
   const login = await gh.currentLogin();
   if (!login) return { error: "Sign in with GitHub first" };
   if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
-  const r = await gh.performAction(login, { repo, stageId, action: "content-apply", previewRun });
+  const r = await gh.performAction(login, { repo, stageId, action: "content-apply", previewRun, ...(contentIds ? { contentIds } : {}) });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press Apply" };
   return runs.notePending(repo, stageId, "content-apply", login);

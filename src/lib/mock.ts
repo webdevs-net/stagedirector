@@ -312,6 +312,8 @@ export interface ActiveRun {
   runId?: number;
   /** Link to the run on GitHub (GitHub mode only). */
   url?: string;
+  /** For a failed run: why, from the failed job (src/lib/runFailure.ts). */
+  failure?: { reason: string | null; job: string | null; step: string | null; nothingWritten: boolean };
   /** Set when the run has sat queued for minutes: the runner label it waits for (e.g. "ovh1"). */
   waitingForRunner?: string;
 }

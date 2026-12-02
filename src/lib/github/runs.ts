@@ -21,6 +21,8 @@ import { failureFromLog, failureToShow, isGateJob, type RunFailure } from "@/lib
 const RUN_TTL = Number(process.env.STAGEDIRECTOR_RUN_TTL_MS) || 15_000;
 const CONFIG_TTL = 60_000;
 const KEEP_FINISHED = 60_000;
+/** A failed run stays listed longer, so the run window can still say why when nobody was looking. */
+const KEEP_FAILED = 15 * 60_000;
 
 const g = globalThis as unknown as {
   __sdGhRuns?: Map<string, { at: number; runs: ActiveRun[] }>;
@@ -100,6 +102,11 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
   };
 }
 
+async function whyFailed(gh: Octokit, repo: string, r: RunInfo, config: ProjectConfig): Promise<ActiveRun["failure"]> {
+  const f = await failureOfRun(gh, repo, r, config).catch(() => null);
+  return f ? { reason: f.reason, job: f.job, step: f.step, nothingWritten: f.nothingWritten } : undefined;
+}
+
 async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
   const hit = runCache.get(repo);
   if (hit && Date.now() - hit.at < RUN_TTL) return hit.runs;
@@ -113,9 +120,10 @@ async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
     for (const r of local) {
       const running = r.state === "running";
       const finishedAt = running ? null : Date.parse(r.updatedAt ?? r.startedAt);
-      if (!running && Date.now() - (finishedAt ?? 0) > KEEP_FINISHED) continue;
+      if (!running && Date.now() - (finishedAt ?? 0) > (r.state === "failed" ? KEEP_FAILED : KEEP_FINISHED)) continue;
       const a = toActiveRun(r, config, repo, null, finishedAt, r.state === "failed" ? await refusalOfRun(repo, r.id) : null);
       if (!a) continue;
+      if (a.state === "failed") a.failure = await whyFailed(gh, repo, r, config);
       if (running) {
         a.step = Math.min(r.step, a.steps.length - 1);
         a.progress = Math.round(((a.step + 0.5) / a.steps.length) * 100);
@@ -136,9 +144,10 @@ async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
   for (const r of recent) {
     const running = r.state === "running" || r.state === "queued";
     const finishedAt = running ? null : Date.parse(r.updatedAt ?? r.startedAt);
-    if (!running && Date.now() - (finishedAt ?? 0) > KEEP_FINISHED) continue;
+    if (!running && Date.now() - (finishedAt ?? 0) > (r.state === "failed" ? KEEP_FAILED : KEEP_FINISHED)) continue;
     const jobs = running ? await jobsOf(gh, repo, r.id).catch(() => null) : null;
     const a = toActiveRun(r, config, repo, jobs, finishedAt, r.state === "failed" ? await refusalOfRun(repo, r.id) : null);
+    if (a && a.state === "failed") a.failure = await whyFailed(gh, repo, r, config);
     if (a) out.push(a);
   }
   runCache.set(repo, { at: Date.now(), runs: out });
@@ -266,6 +275,11 @@ export async function latestFailure(repo: string): Promise<RunFailure | null> {
   const recent = (await recentRuns(gh, repo, 10)).filter((r) => r.action !== "pin" && r.action !== "unpin");
   const r = failureToShow(recent);
   if (!r) return null;
+  return failureOfRun(gh, repo, r, config);
+}
+
+/** Why one finished, failed run failed (read once per run). Null when it is not a run the dashboard shows. */
+export async function failureOfRun(gh: Octokit, repo: string, r: RunInfo, config: ProjectConfig): Promise<RunFailure | null> {
   const known = failureMemo.get(r.id);
   if (known) return known;
   const stageId = resolveRunStage(config, r.stageId) ?? "";

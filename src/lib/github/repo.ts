@@ -457,12 +457,14 @@ export async function startRun(
   gh: Octokit,
   repo: string,
   branch: string,
-  inputs: { stage: string; commit: string; action: RunAction; requestedBy: string; gateRunner?: "github" | "self-hosted"; previewRun?: number },
+  inputs: { stage: string; commit: string; action: RunAction; requestedBy: string; gateRunner?: "github" | "self-hosted"; previewRun?: number; contentIds?: string },
 ): Promise<void> {
   const base: Record<string, string> = { stage: inputs.stage, commit: inputs.commit, action: inputs.action, requested_by: inputs.requestedBy };
   // content-apply names the preview run it applies (the workflow checks it again). Only sent for that action,
   // so projects whose workflow predates the input keep working for everything else.
   if (inputs.previewRun) base.preview_run = String(inputs.previewRun);
+  // The rows the owner ticked. Never dropped silently: a workflow copy without the input would apply EVERYTHING.
+  if (inputs.contentIds) base.content_ids = inputs.contentIds;
   // Local first: "Check rules" runs on the project's own runner (sd-gate) unless the project
   // opts in to GitHub's machines with gateRunner: github.
   const sent = { ...base, gate_runner: inputs.gateRunner ?? "self-hosted" };
@@ -470,7 +472,11 @@ export async function startRun(
     await gh.rest.actions.createWorkflowDispatch({ ...splitRepo(repo), workflow_id: WORKFLOW_FILE, ref: branch, inputs: sent });
   } catch (e) {
     // A workflow copied before gate_runner existed refuses the unknown input: start it without.
-    if (!/unexpected inputs?.*gate_runner/i.test(errorText(e))) throw e;
+    const why = errorText(e);
+    if (inputs.contentIds && /unexpected inputs?.*content_ids/i.test(why)) {
+      throw new Error("This project's workflow file is too old to apply only the rows you ticked. Copy the current stagedirector.yml into the project, then try again. Nothing was started.");
+    }
+    if (!/unexpected inputs?.*gate_runner/i.test(why)) throw e;
     await gh.rest.actions.createWorkflowDispatch({ ...splitRepo(repo), workflow_id: WORKFLOW_FILE, ref: branch, inputs: base });
   }
 }

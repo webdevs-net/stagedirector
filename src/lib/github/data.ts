@@ -14,7 +14,7 @@ import { refusalOfRun } from "./runs";
 import { refusalFromNote, refusalNote } from "@/lib/refusal";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
-import { parseContentPreview, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
+import { parseContentPreview, SELECTABLE_KINDS, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
 const FRESH_MS = 20_000;
@@ -171,6 +171,8 @@ export type ActionInput = {
   overwrite?: boolean;
   /** content-apply, or deploy on the last stage ("Put live with this content"): the preview run the person looked at. */
   previewRun?: number;
+  /** content-apply / Put live with content: the ticked rows, comma-separated ids ('' = every update and create). Checked against the preview here and again by the workflow's gate. */
+  contentIds?: string;
 };
 
 export type ActionResult =
@@ -254,6 +256,12 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
     if (withContent && found && input.commit && found.commit !== input.commit) {
       return { ok: false, status: 409, error: `The preview was made at ${found.commit.slice(0, 7)}, but Put live is for ${input.commit.slice(0, 7)}. Run a new preview.` };
     }
+  }
+
+  if (input.contentIds) {
+    const known = new Set((await getContentPreview(input.repo, input.stageId))?.preview.items.filter((i) => SELECTABLE_KINDS.includes(i.kind)).map((i) => i.id) ?? []);
+    const bad = input.contentIds.split(",").find((id) => !known.has(id));
+    if (bad || input.contentIds.length > 60_000) return { ok: false, status: 400, error: bad ? `Row ${bad} is not in the preview; run a new preview` : "Too many rows ticked" };
   }
 
   const decision = decide({
@@ -347,14 +355,15 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
       action: RUN_ACTIONS[input.action as keyof typeof RUN_ACTIONS],
       requestedBy: actor,
       gateRunner: config.gateRunner,
-      ...((input.action === "content-apply" || withContent) && preview ? { previewRun: preview.runId } : {}),
+      ...((input.action === "content-apply" || withContent) && preview ? { previewRun: preview.runId, ...(input.contentIds ? { contentIds: input.contentIds } : {}) } : {}),
     });
   } catch (e) {
     const why = startRunRefusal(e, input.repo, config.branch);
     if (why) return { ok: false, ...why };
+    if (e instanceof Error && /workflow file is too old to apply/.test(e.message)) return { ok: false, status: 409, error: e.message };
     throw e;
   }
-  const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})` : base.note;
+  const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})${input.contentIds ? `, ${input.contentIds.split(",").length} ticked rows` : ""}` : base.note;
   const event = await store.append(input.repo, { ...base, note, commit, action: EVENT_ACTION[input.action], result: "queued" });
   return { ok: true, recordedAs: "action", event };
 }

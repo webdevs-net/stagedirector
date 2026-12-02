@@ -49,6 +49,8 @@ export interface ContentState {
   applyNote: string | null;
   changes: number;
   hasPreview: boolean;
+  /** Rows ticked on the preview. */
+  selected?: number;
 }
 
 /**
@@ -61,6 +63,7 @@ export function contentBlock(button: ContentButton, s: ContentState, now = Date.
   if (button === "preview" || button === "confirm") return null;
   if (!s.hasPreview) return { text: "Run a preview first. Apply writes exactly the preview you looked at." };
   if (!s.canApply) return { text: s.applyNote ?? "Only a code owner can do this." };
+  if (s.selected === 0 && s.changes > 0) return { text: "No row is ticked. Tick the pages and posts you want written to live." };
   if (button === "put-live" && s.changes === 0) return { text: "This preview changes no pages or posts, so there is no content to put live. Use Put live for the code." };
   return null;
 }
