@@ -24,6 +24,8 @@ export interface ActionRequest {
   pinned?: boolean;
   /** content-apply only: the preview it would apply (found by the server, never sent by the browser). */
   preview?: PreviewRef | null;
+  /** deploy only: Put live also applies this content preview, in the same run ("Put live with this content"). */
+  withContent?: boolean;
   /** Clock for the preview's age (tests). */
   now?: number;
 }
@@ -140,6 +142,16 @@ export function decide(req: ActionRequest): Decision {
   // Code-owners stages: a Claude session never starts the run itself.
   if (stage.pushers === "code-owners" && claude) return { allowed: true, recordAs: "request" };
 
+  if (req.action === "deploy" && req.withContent) {
+    // Same rules as Apply, on top of the usual Put live gate: the last stage, the commands, a code owner
+    // (never a Claude session or bot) and a preview that may still be applied.
+    if (!req.config.tools?.pushContent) return { allowed: false, reason: "this project has no push-content commands (tools.pushContent)" };
+    if (found.index !== req.config.stages.length - 1) return { allowed: false, reason: `Only Put live on the last stage can carry content, not ${stage.name}` };
+    if (claude || isBot(req.actor)) return { allowed: false, reason: "only a code owner, in person, can put live with content" };
+    if (req.role !== "code-owner") return { allowed: false, reason: `only a code owner can put content on ${stage.name}` };
+    const why = previewProblem(req.preview, stage.id, req.now);
+    if (why) return { allowed: false, reason: why };
+  }
   if (req.action === "deploy") {
     if (!req.commit) return { allowed: false, reason: "pick a commit to push" };
     if (stage.pushers === "code-owners" && !approvalValid(req.approval, stage.id, req.commit, req.previousStageCommit)) {

@@ -1,4 +1,5 @@
 import { unsavedWorkOf } from "./unsavedWork";
+import { goLiveCheckOf } from "./goLiveCheck";
 
 /**
  * A run that Stage Director (or the project's deploy command) refused before it changed anything
@@ -70,7 +71,7 @@ export function refusalNote(r: Refusal): string {
 
 /** True when a history note says the run was refused (this module's note, or work not in git). */
 export function isRefusedNote(note: string | null | undefined): boolean {
-  return !!note && (note.startsWith(PREFIX) || !!unsavedWorkOf(note));
+  return !!note && (note.startsWith(PREFIX) || !!unsavedWorkOf(note) || !!goLiveCheckOf(note));
 }
 
 /** Headline for a refused run: "Not put live: Stage Director stopped before changing anything". */

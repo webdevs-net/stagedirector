@@ -193,6 +193,22 @@ export async function startRun(repo: string, stageId: string, kind: mock.RunKind
   return runs.notePending(repo, stageId, kind);
 }
 
+/**
+ * "Put live with this content": Put live (the approved commit) and, in the same run after the code, the
+ * pages and posts a passed preview showed. A code owner, in person. Same gates as Put live and as Apply.
+ */
+export async function putLiveWithContent(repo: string, stageId: string, previewRun: number): Promise<mock.ActiveRun | { error: string }> {
+  if (!live()) return { error: "Sample mode: nothing to put live" };
+  if (!Number.isInteger(previewRun) || previewRun <= 0) return { error: "Run a preview first" };
+  const login = await gh.currentLogin();
+  if (!login) return { error: "Sign in with GitHub first" };
+  if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
+  const r = await gh.performAction(login, { repo, stageId, action: "deploy", previewRun });
+  if (!r.ok) return { error: r.error };
+  if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press it in person" };
+  return runs.notePending(repo, stageId, "put-live");
+}
+
 /** Pin or unpin a stage. Pinned stages take no updates or undos until unpinned (same rule as the workflow). */
 export async function pinStage(repo: string, stageId: string, pin: boolean): Promise<string | null> {
   if (!live()) {

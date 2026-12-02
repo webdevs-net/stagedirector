@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { applyContentAction } from "@/app/actions";
+import { applyContentAction, putLiveWithContentAction } from "@/app/actions";
 import { Button } from "./ui";
 import { useRuns } from "./runs/RunsProvider";
 
@@ -14,6 +14,7 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [sure, setSure] = useState(false);
+  const [sureLive, setSureLive] = useState(false);
 
   const preview = async () => {
     setError(null); setWorking(true);
@@ -28,6 +29,15 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
     } catch { setError("Could not start it. Try again."); } finally { setWorking(false); setSure(false); }
   };
 
+  const putLive = async () => {
+    if (!previewRun) return;
+    setError(null); setWorking(true);
+    try {
+      const r = await putLiveWithContentAction(repo, stageId, previewRun);
+      if ("error" in r) setError(r.error); else router.refresh();
+    } catch { setError("Could not start it. Try again."); } finally { setWorking(false); setSureLive(false); }
+  };
+
   return (
     <div className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line">
       <div className="flex flex-wrap items-center gap-3">
@@ -40,6 +50,17 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
             <Button onClick={() => setSure(false)}>Cancel</Button>
           </>
         )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {!sureLive ? (
+          <Button tone="teal" disabled={!canApply || busy || working} onClick={() => setSureLive(true)}>3. Put live with this content</Button>
+        ) : (
+          <>
+            <Button tone="red" disabled={busy || working} onClick={putLive}>Yes, put the approved update live, then write run #{previewRun}</Button>
+            <Button onClick={() => setSureLive(false)}>Cancel</Button>
+          </>
+        )}
+        <span className="text-[15px] text-muted">One run: the go-live check, the code, then this content. Needs the approved update.</span>
       </div>
       {applyNote ? <p className="text-[15px] text-muted">{applyNote}</p> : null}
       {error ? <p role="alert" className="text-[15px] font-medium text-amber-ink">{error}</p> : null}
