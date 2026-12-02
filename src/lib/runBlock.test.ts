@@ -3,18 +3,18 @@ import { readFileSync } from "node:fs";
 import { contentMode, modeLine, contentBlock, describeBlockingRun, queuedTitle, runLine, whyCannotQueue, type ContentState } from "./runBlock";
 
 const NOW = Date.parse("2026-12-02T18:00:00Z");
-const run = { id: "gh-46959799374", kind: "content-apply" as const, startedAt: NOW - 3 * 60_000, by: "ryan", url: "https://github.com/netdevs-net/mariasplace/actions/runs/46959799374", runId: 46959799374 };
+const run = { id: "gh-46959799374", kind: "content-apply" as const, startedAt: NOW - 3 * 60_000, by: "alex", url: "https://github.com/example-org/example-site/actions/runs/46959799374", runId: 46959799374 };
 const free: ContentState = { working: false, canApply: true, applyNote: null, changes: 4, hasPreview: true };
 
 describe("blocked button gives its reason", () => {
   it("names the run that is going: what, who, when, link", () => {
     const b = describeBlockingRun(run, NOW);
-    expect(b.text).toMatch(/content apply is running by ryan, started 3 minutes ago/i);
+    expect(b.text).toMatch(/content apply is running by alex, started 3 minutes ago/i);
     expect(b.url).toBe(run.url);
     expect(b.linkLabel).toBe("Run #46959799374 on GitHub");
   });
   it("says a run waiting for its runner is waiting, and a just-sent one is not yet on GitHub", () => {
-    expect(describeBlockingRun({ ...run, waitingForRunner: "ovh1" }, NOW).text).toMatch(/waiting for the ovh1 runner/);
+    expect(describeBlockingRun({ ...run, waitingForRunner: "host1" }, NOW).text).toMatch(/waiting for the host1 runner/);
     expect(describeBlockingRun({ ...run, id: "pending-1", url: undefined, runId: undefined }, NOW).text).toMatch(/GitHub has not listed it yet/);
   });
   it("says why a person cannot apply", () => {
@@ -35,7 +35,7 @@ describe("blocked button gives its reason", () => {
   });
 });
 
-const mk = (id: string, kind: "update" | "content-preview" | "content-apply", ago: number, state: "running" | "passed" = "running", repo = "netdevs-net/mariasplace") => ({ id, repo, kind, startedAt: NOW - ago, state, by: "auto", url: `https://github.com/${repo}/actions/runs/${id.replace("gh-", "")}`, runId: Number(id.replace("gh-", "")) || undefined });
+const mk = (id: string, kind: "update" | "content-preview" | "content-apply", ago: number, state: "running" | "passed" = "running", repo = "example-org/example-site") => ({ id, repo, kind, startedAt: NOW - ago, state, by: "auto", url: `https://github.com/${repo}/actions/runs/${id.replace("gh-", "")}`, runId: Number(id.replace("gh-", "")) || undefined });
 
 describe("pressing while busy queues", () => {
   it("never turns a button off because a run is going", () => {
@@ -45,15 +45,15 @@ describe("pressing while busy queues", () => {
   });
   it("lets a press go in line behind the active run", () => {
     const auto = mk("gh-46979409493", "update", 4 * 60_000);
-    const line = runLine([auto], "netdevs-net/mariasplace");
+    const line = runLine([auto], "example-org/example-site");
     expect(line.active?.id).toBe("gh-46979409493");
     expect(line.waiting).toBeNull();
-    expect(whyCannotQueue([auto], "netdevs-net/mariasplace", NOW)).toBeNull();
+    expect(whyCannotQueue([auto], "example-org/example-site", NOW)).toBeNull();
   });
   it("shows the queued run as waiting for the active one, by name", () => {
     const auto = mk("gh-46979409493", "update", 4 * 60_000);
     const mine = mk("gh-46979500000", "content-preview", 5_000);
-    const line = runLine([mine, auto], "netdevs-net/mariasplace");
+    const line = runLine([mine, auto], "example-org/example-site");
     expect(line.active?.id).toBe(auto.id);
     expect(line.waiting?.id).toBe(mine.id);
     expect(queuedTitle(line.waiting!, line.active!)).toBe("Queued: a content preview waits for an update");
@@ -61,7 +61,7 @@ describe("pressing while busy queues", () => {
   it("refuses a second queued press out loud: GitHub would replace the waiting run", () => {
     const auto = mk("gh-46979409493", "update", 4 * 60_000);
     const mine = mk("gh-46979500000", "content-preview", 5_000);
-    const w = whyCannotQueue([auto, mine], "netdevs-net/mariasplace", NOW)!;
+    const w = whyCannotQueue([auto, mine], "example-org/example-site", NOW)!;
     expect(w.text).toMatch(/already waiting behind an update/);
     expect(w.text).toMatch(/would replace it/);
     expect(w.url).toBe(mine.url);
@@ -69,16 +69,16 @@ describe("pressing while busy queues", () => {
   it("starts the queued run after the active one ends: it becomes the active run and the place frees", () => {
     const auto = mk("gh-46979409493", "update", 4 * 60_000);
     const mine = mk("gh-46979500000", "content-apply", 5_000);
-    expect(runLine([auto, mine], "netdevs-net/mariasplace").full).toBe(true);
-    const after = runLine([{ ...auto, state: "passed" as const }, mine], "netdevs-net/mariasplace");
+    expect(runLine([auto, mine], "example-org/example-site").full).toBe(true);
+    const after = runLine([{ ...auto, state: "passed" as const }, mine], "example-org/example-site");
     expect(after.active?.id).toBe(mine.id);
     expect(after.waiting).toBeNull();
     expect(after.full).toBe(false);
-    expect(whyCannotQueue([{ ...auto, state: "passed" as const }, mine], "netdevs-net/mariasplace", NOW)).toBeNull();
+    expect(whyCannotQueue([{ ...auto, state: "passed" as const }, mine], "example-org/example-site", NOW)).toBeNull();
   });
   it("keeps other projects out of the line", () => {
-    const other = mk("gh-1", "update", 60_000, "running", "netdevs-net/other");
-    expect(runLine([other], "netdevs-net/mariasplace")).toEqual({ active: null, waiting: null, full: false });
+    const other = mk("gh-1", "update", 60_000, "running", "example-org/other");
+    expect(runLine([other], "example-org/example-site")).toEqual({ active: null, waiting: null, full: false });
   });
 });
 

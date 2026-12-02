@@ -3,7 +3,7 @@
 # Stage Director runner dispatcher. Runs ON the host from a systemd timer (every 20 s).
 # NOT RUN YET; the owner installs it by hand.
 #
-#   stagedirector-runner-dispatch <instance>        e.g. meru-staging
+#   stagedirector-runner-dispatch <instance>        e.g. example-stack-staging
 #
 # Quiet by design: no runner waits while nothing is queued. Each tick is one or two HTTPS
 # calls to GitHub (outbound only) and exits in well under a second, printing nothing.
@@ -11,8 +11,8 @@
 # config and starts ONE ephemeral runner container, which takes that job and is removed.
 #
 # Settings: /etc/stagedirector/runner-<instance>.env (root, 600):
-#   REPO=netdevs-net/Meru
-#   LABEL=meru-staging
+#   REPO=example-org/Example Stack
+#   LABEL=example-stack-staging
 #   GH_TOKEN_FILE=/etc/stagedirector/runner-<instance>.token   fine-grained PAT, this repo only,
 #                                                              Administration: write, Actions: read
 #   BUNDLE_DIR=/opt/stagedirector/compose                     engine/compose, image pre-built

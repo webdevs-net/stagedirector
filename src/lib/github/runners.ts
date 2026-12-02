@@ -5,7 +5,7 @@ import { getOctokit, splitRepo } from "./client";
 import { swr } from "./swr";
 
 // Health of the self-hosted runners a project's stages need (stagedirector.yml
-// `runner:` labels, e.g. "ovh1"). Read from GET /repos/{owner}/{repo}/actions/runners.
+// `runner:` labels, e.g. "host1"). Read from GET /repos/{owner}/{repo}/actions/runners.
 // That endpoint needs Administration: read; without it GitHub answers 403/404 and
 // every runner is "unknown". Nothing here ever throws to a page.
 

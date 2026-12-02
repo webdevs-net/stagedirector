@@ -5,7 +5,7 @@ Back to the [overview](../README.md).
 ## How it works
 
 ```
- Dashboard (Next.js)  ──starts──▶  GitHub Actions workflow  ──runs on──▶  self-hosted runner (ovh1)
+ Dashboard (Next.js)  ──starts──▶  GitHub Actions workflow  ──runs on──▶  self-hosted runner (host1)
         ▲                               │  checks the rules                    │ SSH, key from a
         └──── reads status, history ────┘  records Deployments                 ▼ GitHub Environment
                                                                      project's own deploy script → host
@@ -14,7 +14,7 @@ Back to the [overview](../README.md).
 - **The dashboard never talks to hosting.** Its buttons start GitHub workflow runs; status, logs and history come from the GitHub API.
 - **The engine** ([`engine/`](../engine/)) is one workflow each project copies, plus the project's own deploy script. Before anything moves, the workflow checks who is asking, whether this exact commit is approved by a code owner, whether the previous stage is on that commit, and whether the stage is pinned. The host's SSH key lives only in a GitHub Environment that releases it only to runs from the main branch, with a separate key per stage.
 - **The live lock** is two things together: a recorded approval of that exact commit by a person listed in `CODEOWNERS` (checked inside the workflow; bots and AI sessions can't pass), and live secrets that only `main` can use. On the current GitHub Pro plan with private repos, GitHub Environments can't require a reviewer. GitHub Enterprise, or a public repo, would add Environment required reviewers as a third lock. Details: [deploy contract](../engine/contract.md#live-gate-what-the-workflow-checks).
-- **Each project** has a `stagedirector.yml` describing its stages ([example](../examples/mariasplace.stagedirector.yml)) and a deploy command that follows the [deploy contract](../engine/contract.md).
+- **Each project** has a `stagedirector.yml` describing its stages ([example](../examples/example-site.stagedirector.yml)) and a deploy command that follows the [deploy contract](../engine/contract.md).
 
 | Where | What |
 |---|---|
@@ -23,7 +23,7 @@ Back to the [overview](../README.md).
 | [`src/lib/types.ts`](../src/lib/types.ts) | Shared types |
 | [`engine/workflow`](../engine/workflow) | The workflow and live gate |
 | [`engine/contract.md`](../engine/contract.md) | What a project's deploy command must do |
-| [`engine/runner`](../engine/runner) | Runner setup for ovh1 (for the owner to run by hand) |
+| [`engine/runner`](../engine/runner) | Runner setup for host1 (for the owner to run by hand) |
 
 
 ## Where jobs run: your own runners first
@@ -38,7 +38,7 @@ nothing is billed as GitHub Actions minutes.
 | Each stage's deploy job | the runner with that stage's `runner:` label | `runner: github` on the stage |
 | Version check (`stagedirector-observe.yml`) | a runner labelled `sd-gate` | repo variable `STAGEDIRECTOR_OBSERVE_RUNNER=github` |
 
-A project needs at least two runners when its deploy job waits on another workflow (Loquio:
+A project needs at least two runners when its deploy job waits on another workflow (Example App:
 the gate on one while the release builds on the other), or one runner carrying both `sd-gate`
 and the stage label otherwise. The dashboard lists each project's runners under
 **Engines and servers** and on the project page, and warns when a needed label has no online
@@ -78,13 +78,13 @@ Browser tests (`e2e/`): every screen and button in demo mode, phone-width layout
 (a second dev server pointed at the fake GitHub, signed in as a code owner). CI runs all of it on
 every pull request (`.github/workflows/ci.yml`); no secrets needed.
 
-## Run it on ovh1 (Docker, Tailscale only)
+## Run it on host1 (Docker, Tailscale only)
 
 Written for the owner to run by hand; nothing here has been run against the server.
 The dashboard listens on `127.0.0.1:3100` only and `tailscale serve` publishes it to
 the tailnet with HTTPS. No public port, no public DNS, no inbound webhooks.
 
-1. **Get the code on ovh1** (as the deploy user):
+1. **Get the code on host1** (as the deploy user):
 
    ```bash
    git clone https://github.com/webdevs-net/stagedirector.git ~/stagedirector
@@ -122,8 +122,8 @@ the tailnet with HTTPS. No public port, no public DNS, no inbound webhooks.
    sudo tailscale serve --bg --https=443 http://127.0.0.1:3100
    ```
 
-   Then open `https://<ovh1's tailnet name>/`. To use `stagedirector.webdevs.net` instead,
-   point a DNS record at ovh1's **tailnet** IP (100.x) and use a DNS-challenge certificate;
+   Then open `https://<host1's tailnet name>/`. To use `stagedirector.example.net` instead,
+   point a DNS record at host1's **tailnet** IP (100.x) and use a DNS-challenge certificate;
    set `AUTH_URL` to whichever address people use, and add it to the OAuth app's callbacks.
    Never use `tailscale funnel` (that would make it public).
 
@@ -134,7 +134,7 @@ capabilities, and memory/CPU caps (`DASHBOARD_MEMORY`, `DASHBOARD_CPUS`).
 
 ## Adding a project
 
-1. Add `stagedirector.yml` to the project's repo ([example](../examples/mariasplace.stagedirector.yml)).
+1. Add `stagedirector.yml` to the project's repo ([example](../examples/example-site.stagedirector.yml)).
 2. Copy [`engine/workflow/stagedirector.yml`](../engine/workflow/stagedirector.yml) to `.github/workflows/`. It is a short file that calls Stage Director's shared workflow, so later fixes need no change in the project. Set its push branch and, for an app that starts its own release workflow, `actions: write`.
 3. Make the deploy script follow the [contract](../engine/contract.md).
 4. Add a `CODEOWNERS` file, protect `main`, and create the `stagedirector-<stage>` environments ([runner guide](../engine/runner/README.md)).

@@ -4,7 +4,7 @@
 # FORCED COMMAND, one key per project+stage. NOT RUN YET; the owner installs it by hand.
 #
 #   authorized_keys (deploy user on the host), one line per key:
-#     command="/usr/local/bin/stagedirector-remote meru staging",restrict ssh-ed25519 AAAA... stagedirector-meru-staging
+#     command="/usr/local/bin/stagedirector-remote example-stack staging",restrict ssh-ed25519 AAAA... stagedirector-example-stack-staging
 #
 # The project and stage come from the key's line, never from the caller. The caller (the
 # Stage Director workflow) may only send one of:

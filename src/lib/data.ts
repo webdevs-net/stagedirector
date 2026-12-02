@@ -332,7 +332,7 @@ export interface ProjectRunners {
   warnings: import("./github/runners").RunnerWarning[];
 }
 
-/** Sample runners for demo mode: ovh1 is up, but nothing carries sd-gate, so the warning shows. */
+/** Sample runners for demo mode: host1 is up, but nothing carries sd-gate, so the warning shows. */
 function demoRunners(p: { config: { stages: { runner?: string }[] } }): import("./github/runners").GhRunner[] {
   const labels = [...new Set(p.config.stages.map((s) => s.runner).filter((l): l is string => !!l && l !== runnersMod.GITHUB_HOSTED))];
   return labels.map((l) => ({ name: `${l}-runner`, status: "online", busy: false, labels: ["self-hosted", "Linux", "X64", l].map((name) => ({ name })) }));
@@ -359,7 +359,7 @@ export async function getScreens(repoSlug: string, stageId: string): Promise<imp
 
 /** Push content page: the newest preview on the last stage (null in sample mode or when none ran yet). */
 export async function getContentPreview(repo: string, stageId: string) {
-  if (!live()) return null;
+  if (!live()) return mock.sampleContentPreview(repo, stageId);
   return gh.getContentPreview(repo, stageId).catch(() => null);
 }
 

@@ -1,8 +1,8 @@
-# Example stagedirector.yml for Maria's Place (lives at the root of that repo).
+# Example stagedirector.yml for Example Site (lives at the root of that repo).
 version: 1
-name: Maria's Place
-group: Maria's Place
-kind: WordPress · Hostinger
+name: Example Site
+group: Example Site
+kind: WordPress · ExampleHost
 branch: main
 noDowntime: false
 # gateRunner left out: "Check rules" runs on your own runner labelled sd-gate. gateRunner: github opts in to GitHub's machines.
@@ -14,24 +14,24 @@ stages:
     trigger: manual
   - id: staging
     name: Staging
-    url: https://staging.mariasplace.com/
+    url: https://staging.example-site.com/
     pushers: developers
     trigger: auto
     deploy: scripts/deploy.sh staging
     rollback: scripts/deploy.sh rollback staging {backup}
     status: scripts/deploy.sh status --json
     smokeTest: [/, /login/, /my-account/, /contact/]
-    runner: ovh1
+    runner: host1
   - id: live
     name: Live site
-    url: https://mariasplace.com/
+    url: https://example-site.com/
     pushers: code-owners
     trigger: manual
     deploy: scripts/deploy.sh live
     rollback: scripts/deploy.sh rollback live {backup}
     status: scripts/deploy.sh status --json
     smokeTest: [/, /login/, /my-account/, /contact/]
-    runner: ovh1
+    runner: host1
 checks: # run by the dashboard in the review step and after each run; results go to History
   - name: Pages load
     pages: [/, /my-account/, /contact/]
@@ -44,9 +44,9 @@ checks: # run by the dashboard in the review step and after each run; results go
 tools:
   clearCache: scripts/clear-cache.sh
   syncCheck: scripts/deploy.sh drift
-  # Push content (pages and posts) from staging to live. Both run on the host `hostinger` (same server):
-  # preview = scripts/content-export.php in domains/mariasplace.com/public_html/staging, then
-  #           scripts/content-import.php --from=<export> (dry run) in domains/mariasplace.com/public_html;
+  # Push content (pages and posts) from staging to live. Both run on the host `examplehost` (same server):
+  # preview = scripts/content-export.php in domains/example-site.com/public_html/staging, then
+  #           scripts/content-import.php --from=<export> (dry run) in domains/example-site.com/public_html;
   # apply   = checks the export's sha256, then content-import.php --from=<export> --apply (backs up rows first).
   # See engine/contract.md "tools.pushContent" for the lines each must print.
   pushContent:

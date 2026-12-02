@@ -5,14 +5,14 @@ describe("parseContentPreview", () => {
   it("reads the export, its sha and the rows", () => {
     const p = parseContentPreview([
       "noise",
-      "STAGEDIRECTOR_CONTENT_EXPORT=/home/u/content-sync/export-staging.mariasplace.com-20261201.json",
+      "STAGEDIRECTOR_CONTENT_EXPORT=/home/u/content-sync/export-staging.example-site.com-20261201.json",
       `STAGEDIRECTOR_CONTENT_SHA=${"a".repeat(64)}`,
       "STAGEDIRECTOR_CONTENT_ITEM=update\t73727\tpage\tCreative Activities",
       "STAGEDIRECTOR_CONTENT_ITEM=create\t9001\tpost\tNew post",
       "STAGEDIRECTOR_CONTENT_ITEM=only-here\t9629\tpage\t",
       "STAGEDIRECTOR_CONTENT_ITEM=bogus\t1\tpage\tignored",
     ]);
-    expect(p.export).toBe("/home/u/content-sync/export-staging.mariasplace.com-20261201.json");
+    expect(p.export).toBe("/home/u/content-sync/export-staging.example-site.com-20261201.json");
     expect(p.sha).toBe("a".repeat(64));
     expect(p.items).toHaveLength(3);
     expect(p.counts).toMatchObject({ update: 1, create: 1, "only-here": 1, "newer-here": 0 });

@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 #
-# Stage Director: set up a self-hosted GitHub Actions runner on ovh1.
+# Stage Director: set up a self-hosted GitHub Actions runner on host1.
 #
-#   *** NOT RUN BY ANYONE YET. Written for the owner to read and run by hand, as root, on ovh1. ***
+#   *** NOT RUN BY ANYONE YET. Written for the owner to read and run by hand, as root, on host1. ***
 #
-#   sudo bash setup-ovh1.sh runner  <owner/repo> <registration-token>   install + register one runner
-#   sudo bash setup-ovh1.sh hostkey <project> <ssh-host-alias> <user@host> [port]
+#   sudo bash setup-host1.sh runner  <owner/repo> <registration-token>   install + register one runner
+#   sudo bash setup-host1.sh hostkey <project> <ssh-host-alias> <user@host> [port]
 #                                                                        make a deploy key for one project host
-#   sudo bash setup-ovh1.sh status                                       show service + limits
+#   sudo bash setup-host1.sh status                                       show service + limits
 #
 # What it does (and nothing else):
 #   * creates the system user `stagedirector-runner` (no sudo, no password, home /srv/stagedirector)
 #   * installs git, jq, python3-yaml, rsync, curl, gh (if missing) with apt
 #   * downloads the GitHub Actions runner (version pinned below, sha256-checked) into
-#     /srv/stagedirector/runners/<repo>, registers it with labels self-hosted,ovh1, and installs it
+#     /srv/stagedirector/runners/<repo>, registers it with labels self-hosted,host1, and installs it
 #     as a systemd service with resource limits (memory, CPU, tasks) via a drop-in
 #   * `hostkey` makes an ed25519 key per project host and an ~/.ssh/config alias WITHOUT IdentityFile:
 #     the private key goes into the GitHub Environment secret STAGEDIRECTOR_SSH_KEY and is then deleted
 #     here, so jobs only get it through the environment lock.
 #
-# It never touches the other sites on ovh1, Docker, or any firewall.
+# It never touches the other sites on host1, Docker, or any firewall.
 
 set -euo pipefail
 
@@ -29,9 +29,9 @@ RUNNER_VERSION="2.338.2"
 # Set RUNNER_VERSION to the current release and paste its sha256 for actions-runner-linux-x64-<version>.tar.gz
 # from https://github.com/actions/runner/releases (the release notes list it). Left blank on purpose.
 RUNNER_SHA256="${RUNNER_SHA256:-}"
-LABELS="self-hosted,ovh1"
+LABELS="self-hosted,host1"
 
-# Limits for each runner service (ovh1 has ~2 GB free and hosts client sites).
+# Limits for each runner service (host1 has ~2 GB free and hosts client sites).
 MEM_HIGH="700M"     # throttle above this
 MEM_MAX="900M"      # hard cap; the job is killed above this
 CPU_QUOTA="100%"    # one core
@@ -52,7 +52,7 @@ ensure_user() {
   touch "$RUNNER_HOME/.ssh/config" "$RUNNER_HOME/.ssh/known_hosts"
   chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.ssh/config" "$RUNNER_HOME/.ssh/known_hosts"
   chmod 600 "$RUNNER_HOME/.ssh/config" "$RUNNER_HOME/.ssh/known_hosts"
-  # Never in docker or sudo groups: a job must not get root on ovh1.
+  # Never in docker or sudo groups: a job must not get root on host1.
   if id -nG "$RUNNER_USER" | tr ' ' '\n' | grep -qxE 'docker|sudo|adm|wheel'; then
     die "$RUNNER_USER is in a privileged group (docker/sudo/adm). Remove it first."
   fi
@@ -80,7 +80,7 @@ cmd_runner() {
   [ -n "$token" ] || die "registration token missing (repo Settings > Actions > Runners > New self-hosted runner)"
   ensure_user; ensure_packages
 
-  local name="ovh1-${repo//\//-}" dir="$RUNNER_HOME/runners/${repo//\//__}"
+  local name="host1-${repo//\//-}" dir="$RUNNER_HOME/runners/${repo//\//__}"
   [ ! -e "$dir/.runner" ] || die "$dir is already registered. Remove it first: cd $dir && sudo ./svc.sh uninstall && sudo -u $RUNNER_USER ./config.sh remove"
   install -d -m 750 -o "$RUNNER_USER" -g "$RUNNER_USER" "$dir"
 
@@ -100,7 +100,7 @@ cmd_runner() {
   local unit; unit="$(cat "$dir/.service")"
   install -d "/etc/systemd/system/$unit.d"
   cat > "/etc/systemd/system/$unit.d/stagedirector-limits.conf" <<EOF
-# Stage Director: keep jobs from starving the client sites on ovh1.
+# Stage Director: keep jobs from starving the client sites on host1.
 [Service]
 MemoryHigh=$MEM_HIGH
 MemoryMax=$MEM_MAX
@@ -128,7 +128,7 @@ cmd_hostkey() {
   ensure_user
   local user="${target%@*}" host="${target#*@}" keydir key
   keydir="$(sudo -u "$RUNNER_USER" mktemp -d)"; key="$keydir/id_ed25519"
-  sudo -u "$RUNNER_USER" ssh-keygen -q -t ed25519 -N '' -C "stagedirector-$project@ovh1" -f "$key"
+  sudo -u "$RUNNER_USER" ssh-keygen -q -t ed25519 -N '' -C "stagedirector-$project@host1" -f "$key"
 
   if ! grep -qE "^Host $alias\$" "$RUNNER_HOME/.ssh/config"; then
     cat >> "$RUNNER_HOME/.ssh/config" <<EOF
@@ -149,25 +149,25 @@ EOF
   cat <<EOF
 
 ==================== do these by hand ====================
-1. Add this PUBLIC key on the host ($target), e.g. Hostinger hPanel > SSH Access > SSH keys:
+1. Add this PUBLIC key on the host ($target), e.g. ExampleHost hPanel > SSH Access > SSH keys:
 
 $(cat "$key.pub")
 
 2. Put the PRIVATE key into GitHub, as an ENVIRONMENT secret (not a repo secret):
    repo > Settings > Environments > stagedirector-<stage> > Add secret
    name: STAGEDIRECTOR_SSH_KEY   value: (contents below, including the BEGIN/END lines)
-   Use one key per stage if staging and live are separate accounts; for one Hostinger account,
+   Use one key per stage if staging and live are separate accounts; for one ExampleHost account,
    add the same key to both stagedirector-staging and stagedirector-live.
 
 $(cat "$key")
 
-3. Press Enter here after copying it. The private key is then deleted from ovh1.
+3. Press Enter here after copying it. The private key is then deleted from host1.
 ==========================================================
 EOF
   read -r _
   shred -u "$key" 2>/dev/null || rm -f "$key"
   rm -rf "$keydir"
-  info "Private key deleted from ovh1. Alias '$alias' is in $RUNNER_HOME/.ssh/config."
+  info "Private key deleted from host1. Alias '$alias' is in $RUNNER_HOME/.ssh/config."
 }
 
 cmd_status() {

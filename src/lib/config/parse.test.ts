@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ConfigError, parseConfig, safeParseConfig } from "./parse";
 
-const example = readFileSync(join(process.cwd(), "examples/mariasplace.stagedirector.yml"), "utf8");
+const example = readFileSync(join(process.cwd(), "examples/example-site.stagedirector.yml"), "utf8");
 
 describe("parseConfig", () => {
-  it("parses the Maria's Place example", () => {
+  it("parses the Example Site example", () => {
     const cfg = parseConfig(example);
-    expect(cfg.name).toBe("Maria's Place");
+    expect(cfg.name).toBe("Example Site");
     expect(cfg.branch).toBe("main");
     expect(cfg.stages.map((s) => s.id)).toEqual(["local", "staging", "live"]);
     expect(cfg.stages[2].pushers).toBe("code-owners");
@@ -54,17 +54,17 @@ describe("parseConfig", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("parses the Loquio app example (type app, no host, longer runs)", () => {
-    const cfg = parseConfig(readFileSync(join(process.cwd(), "examples/loquio.stagedirector.yml"), "utf8"));
+  it("parses the Example App app example (type app, no host, longer runs)", () => {
+    const cfg = parseConfig(readFileSync(join(process.cwd(), "examples/example-app.stagedirector.yml"), "utf8"));
     expect(cfg.type).toBe("app");
     expect(cfg.host).toBe("none");
     expect(cfg.timeoutMinutes).toBe(300);
-    expect(cfg.stages.map((s) => s.name)).toEqual(["Loquio Dev", "Beta", "Released"]);
+    expect(cfg.stages.map((s) => s.name)).toEqual(["Example App Dev", "Beta", "Released"]);
   });
 
   it("refuses an unknown host, type or a timeout over 6 hours", () => {
     const base = `version: 1\nname: X\nstages:\n  - {id: local, name: Local, pushers: none, trigger: manual}\n`;
-    expect(safeParseConfig(base + "host: ovh1\n").ok).toBe(false);
+    expect(safeParseConfig(base + "host: host1\n").ok).toBe(false);
     expect(safeParseConfig(base + "type: game\n").ok).toBe(false);
     expect(safeParseConfig(base + "timeoutMinutes: 400\n").ok).toBe(false);
     expect(safeParseConfig(base + "timeoutMinutes: 360\n").ok).toBe(true);

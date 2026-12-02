@@ -1,4 +1,4 @@
-# /etc/systemd/system/stagedirector-dispatch@.service  (instance = meru-staging, meru-live)
+# /etc/systemd/system/stagedirector-dispatch@.service  (instance = example-stack-staging, example-stack-live)
 # One quick check per tick; holds nothing between ticks. Low priority so client sites win.
 [Unit]
 Description=Stage Director runner dispatch (%i)

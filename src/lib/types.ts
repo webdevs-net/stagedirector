@@ -16,16 +16,16 @@ export interface StageConfig {
   status?: string;            // prints JSON StageStatus to stdout
   /** Pages fetched after a push; any non-2xx/401 response fails the check. */
   smokeTest?: string[];
-  /** Runner label in GitHub Actions (self-hosted), e.g. "ovh1". */
+  /** Runner label in GitHub Actions (self-hosted), e.g. "host1". */
   runner?: string;
 }
 
 /** stagedirector.yml at the root of each project repo. */
 export interface ProjectConfig {
   version: 1;
-  name: string;               // "Maria's Place"
+  name: string;               // "Example Site"
   group?: string;             // client or team, for grouping on the home screen
-  kind?: string;              // badge, e.g. "WordPress · Hostinger"
+  kind?: string;              // badge, e.g. "WordPress · ExampleHost"
   branch: string;             // source branch, normally "main"
   stages: StageConfig[];      // in order; the first is usually local
   tools?: {

@@ -48,10 +48,10 @@ A job starts within about 20–30 s of the click (tick + container start; the im
 
 Private repos only: never point self-hosted runners at a public repo (fork PRs could run code).
 
-## Install (owner, by hand, per instance; example `meru-staging`)
+## Install (owner, by hand, per instance; example `example-stack-staging`)
 
 ```bash
-I=meru-staging
+I=example-stack-staging
 sudo groupadd --system "sd-$I"; getent group "sd-$I"       # note the gid for BROKER_GID
 sudo install -m 755 stagedirector-broker stagedirector-runner-dispatch /usr/local/bin/
 sudo install -m 755 ../ssh-compose/stagedirector-remote /usr/local/bin/   # plus its /etc/stagedirector/<project>-<stage>.env
@@ -73,8 +73,8 @@ no login shell use beyond the broker. Nobody else joins `sd-<instance>`.
 ## Check before the first real deploy
 
 ```bash
-echo status | sudo -u stagedirector socat - UNIX-CONNECT:/run/stagedirector/meru-staging.sock   # JSON + STAGEDIRECTOR_EXIT=0
-echo 'id; sh' | sudo socat - UNIX-CONNECT:/run/stagedirector/meru-staging.sock                   # refused, EXIT=2
+echo status | sudo -u stagedirector socat - UNIX-CONNECT:/run/stagedirector/example-stack-staging.sock   # JSON + STAGEDIRECTOR_EXIT=0
+echo 'id; sh' | sudo socat - UNIX-CONNECT:/run/stagedirector/example-stack-staging.sock                   # refused, EXIT=2
 systemctl list-timers 'stagedirector-dispatch@*'
 journalctl -t stagedirector-runner -t stagedirector-broker --since today
 ```

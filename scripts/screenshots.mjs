@@ -5,11 +5,12 @@ import { chromium } from "@playwright/test";
 
 const BASE = process.argv[2] ?? "http://localhost:53110";
 const OUT = "docs/screenshots";
-const MP = "/p/netdevs-net~mariasplace";
+const MP = "/p/example-org~example-site";
 
 const shots = [
   ["home", "/"],
   ["project", MP],
+  ["content", `${MP}/content`],
   ["review", `${MP}/review`],
   ["live", `${MP}/live`],
   ["history", `${MP}/history`],
@@ -29,6 +30,10 @@ for (const [mode, viewport] of [["", { width: 1440, height: 1000 }], ["-phone", 
     await page.screenshot({ path: `${OUT}/${name}${mode}.png` });
     console.log("saved", `${name}${mode}.png`);
   }
+  // The Overview's Content card on its own (the README shows it).
+  await page.goto(BASE + MP, { waitUntil: "networkidle" });
+  await page.locator('[aria-labelledby="content-title"]').screenshot({ path: `${OUT}/overview-content${mode}.png` });
+  console.log("saved", `overview-content${mode}.png`);
   // A run in progress: press the button, then show the run window over the project.
   await page.goto(BASE + MP, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Update staging from (the )?main/ }).click();

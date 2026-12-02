@@ -6,7 +6,7 @@
 - **Owner's idea:** a star on the back of a director's chair (the director decides when the show goes live).
 - **Category clichés to avoid:** rockets, arrows, pipelines, clapperboards (🎬 is what the README uses today).
 - **Must work:** 16 px favicon, one colour, reversed; app palette teal #0f8f8a / blue #2563b8 (colour later).
-- **Not this brand:** Aibacus brand files do not apply.
+- **Not this brand:** No other brand's files apply.
 
 ## Concepts (`concepts/`)
 | | File | Idea | 16 px |

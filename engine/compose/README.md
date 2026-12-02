@@ -1,6 +1,6 @@
 # Engine bundle (Docker Compose)
 
-> **Written and linted, not run.** Nothing here has been started on ovh1, vultr1, Hostinger
+> **Written and linted, not run.** Nothing here has been started on host1, host2, ExampleHost
 > or Cloudflare. The owner brings it up by hand.
 
 One folder that runs a Stage Director runner on **any Docker host**: the official GitHub
@@ -80,17 +80,17 @@ offline. Setup steps (by hand, on the host): `engine/runner/README.md` → "Watc
 |---|---|---|
 | Runs stay *Queued* for hours; the dashboard says "Waiting for a runner" | No online runner carries the stage's `runner:` label | `docker compose ps` / `logs runner`, then `up -d`; set up the watchdog so it heals itself |
 | `config.sh` fails with `404 (Not Found)` at `GetTenantCredential`, even with a fresh token | GitHub refuses runners that are too old | Set `RUNNER_VERSION` to a current release ([releases](https://github.com/actions/runner/releases)), then `docker compose up -d --build` |
-| Build hangs at the first `apt-get update` (ovh1) | `archive.ubuntu.com` / `security.ubuntu.com` time out from OVH | `APT_MIRROR=http://ubuntu.mirrors.ovh.net/ubuntu/` in `.env`, rebuild |
+| Build hangs at the first `apt-get update` (host1) | `archive.ubuntu.com` / `security.ubuntu.com` time out from OVH | `APT_MIRROR=http://ubuntu.mirrors.ovh.net/ubuntu/` in `.env`, rebuild |
 | `all predefined address pools have been fully subnetted` | The host's Docker has no free network ranges (many projects) | Don't delete other projects' networks. Add `docker-compose.override.yml` with `services: {runner: {network_mode: bridge}}` so the runner uses Docker's default bridge |
-| A job on a runner reaches its own host over SSH but gets `Connection refused` / timeout (ovh1) | `ufw` allows SSH only on `tailscale0` | Allow the runner's Docker bridge to the host's tailnet address on port 22 (one `ufw allow from <bridge subnet> to <tailnet ip> port 22` rule) |
+| A job on a runner reaches its own host over SSH but gets `Connection refused` / timeout (host1) | `ufw` allows SSH only on `tailscale0` | Allow the runner's Docker bridge to the host's tailnet address on port 22 (one `ufw allow from <bridge subnet> to <tailnet ip> port 22` rule) |
 | A forced-command key (`kits/ssh-compose`) is ignored and you get a shell or "permission denied" | **Tailscale SSH** answers tailnet peers itself and ignores `authorized_keys` (forced commands included) | Reach `sshd` from a non-tailnet source, or turn Tailscale SSH off for that host. Never rely on the forced command when Tailscale SSH is on |
 
 ## Per project
 
 | Project | How it deploys | Bundle needed? |
 |---|---|---|
-| **Meru** (priority) | GitHub-hosted job → Tailscale → forced-command SSH → `stagedirector-remote` on vultr1. Staging next to live as its own Compose project. | **No.** No runner on vultr1 (a runner there could change live). See `../examples/meru/` and `../kits/ssh-compose/`. |
-| Maria's Place | self-hosted runner on ovh1 → SSH to Hostinger (`scripts/deploy.sh`) | Yes, this bundle (or `../runner/setup-ovh1.sh`), without the Docker socket. Work flows local `main` → staging → live. |
+| **Example Stack** (priority) | GitHub-hosted job → Tailscale → forced-command SSH → `stagedirector-remote` on host2. Staging next to live as its own Compose project. | **No.** No runner on host2 (a runner there could change live). See `../examples/example-stack/` and `../kits/ssh-compose/`. |
+| Example Site | self-hosted runner on host1 → SSH to ExampleHost (`scripts/deploy.sh`) | Yes, this bundle (or `../runner/setup-host1.sh`), without the Docker socket. Work flows local `main` → staging → live. |
 
 Wrangler (Cloudflare Workers/Pages) deploys run fine on GitHub-hosted jobs too
 (`runner: github`); keep separate staging and live Cloudflare tokens as environment secrets.

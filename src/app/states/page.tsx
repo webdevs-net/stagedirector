@@ -28,9 +28,9 @@ export default function StatesPage() {
         <Banner kind="pending" title="Staging is ready to look at" detail="9 changes not on live site yet" action={{ label: "Open", href: "#" }} />
         {/* Demo repo: not configured, so "Overwrite anyway" here is refused and starts nothing. */}
         <UnsavedWorkBanner repo="demo/not-a-project" stageId="staging" stageName="Staging" historyHref="#" canOverwrite
-          work={{ files: ["wp-content/themes/MariasPlace/header.php", "wp-content/themes/MariasPlace/functions.php", "wp-content/themes/MariasPlace/inc/assets/css/custom-style.css", "wp-content/themes/MariasPlace/inc/assets/js/theme-script.js"] }} />
+          work={{ files: ["wp-content/themes/ExampleSite/header.php", "wp-content/themes/ExampleSite/functions.php", "wp-content/themes/ExampleSite/inc/assets/css/custom-style.css", "wp-content/themes/ExampleSite/inc/assets/js/theme-script.js"] }} />
         <Banner kind="ready" title="Staging is ready to look at" detail="Live matches staging" />
-        <Banner kind="busy" title="Ryan is updating staging" detail="Other buttons wait until it's done · about 1 min" />
+        <Banner kind="busy" title="Alex is updating staging" detail="Other buttons wait until it's done · about 1 min" />
         <Banner kind="sync" title="Out of sync" detail="Someone changed 1 file on the live site directly" />
         <Banner kind="undid" title="Safety net undid an update" detail="The login page stopped loading, so staging was put back" />
         <Banner kind="quiet" title="Quiet hours" detail="Live updates are paused until Monday 8 am" />
@@ -44,7 +44,7 @@ export default function StatesPage() {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <StagingCard name="Staging" branch="main" running={null} behindBy={0} commit="ea92dd0" deployedAt={ago(17)} />
         <StagingCard name="Staging" branch="main" running={null} behindBy={3} commit="ea92dd0" deployedAt={ago(40)} />
-        <StagingCard name="Staging" branch="main" running={{ commit: "abc1234", at: ago(0.1), by: "Ryan", source: "terminal", ref: "feature/x", behindBy: 0, onBranch: false }} behindBy={0} commit="ea92dd0" deployedAt={ago(17)} />
+        <StagingCard name="Staging" branch="main" running={{ commit: "abc1234", at: ago(0.1), by: "Alex", source: "terminal", ref: "feature/x", behindBy: 0, onBranch: false }} behindBy={0} commit="ea92dd0" deployedAt={ago(17)} />
         <StagingCard name="Staging" branch="main" running={null} behindBy={0} commit="ea92dd0" deployedAt={ago(17)} pinned />
       </div>
 

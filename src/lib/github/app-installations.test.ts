@@ -10,14 +10,14 @@ afterEach(() => {
 
 describe("GitHub App installations per account", () => {
   it("reads owner=id pairs", () => {
-    const m = parseInstallations("netdevs-net=111, Webdevs-Net=222 junk");
-    expect([...m]).toEqual([["netdevs-net", 111], ["webdevs-net", 222]]);
+    const m = parseInstallations("example-org=111, Webdevs-Net=222 junk");
+    expect([...m]).toEqual([["example-org", 111], ["webdevs-net", 222]]);
   });
 
   it("finds the account a request is about", () => {
     expect(requestOwner({ url: "/repos/{owner}/{repo}/actions/runners", owner: "WebDevs-Net" })).toBe("webdevs-net");
-    expect(requestOwner({ url: "/orgs/{org}/members", org: "netdevs-net" })).toBe("netdevs-net");
-    expect(requestOwner({ url: "https://api.github.com/repos/netdevs-net/site/actions/runs?page=2" })).toBe("netdevs-net");
+    expect(requestOwner({ url: "/orgs/{org}/members", org: "example-org" })).toBe("example-org");
+    expect(requestOwner({ url: "https://api.github.com/repos/example-org/site/actions/runs?page=2" })).toBe("example-org");
     expect(requestOwner({ url: "/user" })).toBeNull();
   });
 
@@ -32,8 +32,8 @@ describe("selfLogin", () => {
     Object.assign(process.env, { GITHUB_APP_ID: "1", GITHUB_TOKEN: "t" });
     expect(githubIdentity()).toBe("shared-token");
     const getAuthenticatedApp = vi.fn();
-    const gh = { rest: { apps: { getAuthenticated: getAuthenticatedApp }, users: { getAuthenticated: async () => ({ data: { login: "ryan" } }) } } };
-    expect(await selfLogin(gh as never)).toBe("ryan");
+    const gh = { rest: { apps: { getAuthenticated: getAuthenticatedApp }, users: { getAuthenticated: async () => ({ data: { login: "alex" } }) } } };
+    expect(await selfLogin(gh as never)).toBe("alex");
     expect(getAuthenticatedApp).not.toHaveBeenCalled();
   });
 });
@@ -61,14 +61,14 @@ describe("App client picks the installation of each repo's account", () => {
       GITHUB_API_URL: `http://127.0.0.1:${port}`,
       GITHUB_APP_ID: "1",
       GITHUB_APP_PRIVATE_KEY: privateKey.export({ type: "pkcs1", format: "pem" }).toString(),
-      GITHUB_APP_INSTALLATIONS: "netdevs-net=111",
+      GITHUB_APP_INSTALLATIONS: "example-org=111",
     });
     try {
       const { getOctokit } = await import("./client");
       const gh = getOctokit()!;
-      await gh.rest.repos.get({ owner: "netdevs-net", repo: "mariasplace" });
-      await gh.rest.repos.get({ owner: "webdevs-net", repo: "loquio" });
-      expect(seen).toEqual(["netdevs-net:token tok-111", "webdevs-net:token tok-222"]);
+      await gh.rest.repos.get({ owner: "example-org", repo: "example-site" });
+      await gh.rest.repos.get({ owner: "webdevs-net", repo: "example-app" });
+      expect(seen).toEqual(["example-org:token tok-111", "webdevs-net:token tok-222"]);
     } finally {
       delete process.env.GITHUB_API_URL;
       server.close();

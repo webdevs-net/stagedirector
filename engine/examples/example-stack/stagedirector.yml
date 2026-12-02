@@ -1,8 +1,8 @@
-# Example stagedirector.yml for Meru (netdevs-net/Meru). <...> are owner placeholders.
+# Example stagedirector.yml for Example Stack (example-org/Example Stack). <...> are owner placeholders.
 version: 1
-name: Meru
-group: Meru
-kind: Docker · vultr1 + Cloudflare Workers
+name: Example Stack
+group: Example Stack
+kind: Docker · host2 + Cloudflare Workers
 branch: main
 stages:
   - id: local
@@ -17,7 +17,7 @@ stages:
     deploy: deploy/stagedirector.sh staging
     rollback: deploy/stagedirector.sh rollback staging {backup}
     smokeTest: [/healthz]                   # TODO: dashboard login, unsub and booking pages
-    runner: meru-staging                    # ephemeral runner on vultr1 -> deploy broker (README)
+    runner: example-stack-staging                    # ephemeral runner on host2 -> deploy broker (README)
     # runner: github                        # alternative: GitHub-hosted job -> Tailscale -> forced-command SSH
   - id: live
     name: Live
@@ -27,4 +27,4 @@ stages:
     deploy: deploy/stagedirector.sh live
     rollback: deploy/stagedirector.sh rollback live {backup}
     smokeTest: [/healthz]
-    runner: meru-live
+    runner: example-stack-live

@@ -1,7 +1,7 @@
 # Stage Director engine: ephemeral runner (one job per container), started by the host loop
 # kits/runner-broker/stagedirector-runner-loop. Not for `docker compose up`.
 #
-#   docker compose -f docker-compose.ephemeral.yml -p sd-meru-staging run --rm \
+#   docker compose -f docker-compose.ephemeral.yml -p sd-example-stack-staging run --rm \
 #     -e RUNNER_JITCONFIG=... runner
 #
 # No registration volume, no Docker socket, no SSH keys. The only door to the host is the

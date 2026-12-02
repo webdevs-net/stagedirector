@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { latestPerRun } from "./runprogress";
 
-const line = (o: object) => JSON.stringify({ repo: "a/b", stage: "staging", commit: "c", action: "deploy", by: "ryan", url: "u", ...o });
+const line = (o: object) => JSON.stringify({ repo: "a/b", stage: "staging", commit: "c", action: "deploy", by: "alex", url: "u", ...o });
 
 describe("runner progress file", () => {
   it("keeps the newest line per run, with its start time", () => {

@@ -20,6 +20,47 @@ Every live push saves a backup first, and undo is one click.
 
 ---
 
+## New in 0.6
+
+<img src="docs/screenshots/overview-content.png" alt="The Content card on a project Overview: 5 pages and posts changed on staging, not on live, with one Review and push content button" width="900">
+
+<sub>Sample data. The Content card on a project's Overview.</sub>
+
+- **Push content, with a tick on every row.** Move pages and posts from staging to live. Choose exactly which rows, see what would unpublish, and every changed row is backed up first.
+- **Guided from the Overview, with an automatic preview.** One button, Review and push content. A preview is made by itself after each staging deploy, then three steps: preview, choose rows, apply.
+- **Queue instead of locked buttons.** Press a button while something runs and your run waits in line and starts by itself. Tick boxes never lock.
+- **Fail loudly, with the reason.** A stopped or failed run is shown in red with why, a link to the run, and whether anything was written to live. A disabled button always says why.
+- **One-run Put live with the go-live check.** Code and ticked content go live in a single run, after the go-live check. **Projects must copy the regenerated [`engine/workflow/stagedirector-full.yml`](engine/workflow/stagedirector-full.yml) into their repo to get push content.**
+
+Details: [CHANGELOG](CHANGELOG.md).
+
+---
+
+## How a change gets live
+
+```
+ local  ──▶  staging  ──▶  review + approve  ──▶  go-live check  ──▶  live
+ your work    updates by     a code owner          read-only          code and ticked
+ (a branch)   itself         approves that         dry run            content, backed up
+                             exact version                            first, one run
+```
+
+---
+
+## Quick start
+
+```bash
+npm install
+```
+
+```bash
+STAGEDIRECTOR_DEV_LOGIN=you npm run dev
+```
+
+Open http://localhost:53100. Without GitHub credentials it runs on **sample data**. To connect real projects, follow **[docs/SETUP.md](docs/SETUP.md)**.
+
+---
+
 ## Ship on a Friday. Sleep on a Friday.
 
 Sites go down when unfinished work slips onto the live site, or when someone fixes a file on the server and the next deploy quietly wipes it out. Stage Director makes the safe path the easy one.
@@ -49,7 +90,7 @@ Projects are grouped by client, with a coloured bar for each stage, starred favo
 
 Each project page puts everyday work up front: your branch on the left, staging on the right, one big button between them. Below that, every change sitting on staging but not on the live site yet gets a title and a summary anyone can read, with **See on staging** and **See live now** buttons side by side.
 
-<img src="docs/screenshots/project.png" alt="Project page for Maria's Place with banners and everyday work" width="900">
+<img src="docs/screenshots/project.png" alt="Project page for Example Site with banners and everyday work" width="900">
 
 Banners say what needs attention before it turns into a problem:
 

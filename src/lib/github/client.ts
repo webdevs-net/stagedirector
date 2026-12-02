@@ -52,7 +52,7 @@ const log = { debug: () => {}, info: () => {}, warn: console.warn, error: () => 
 
 /**
  * GITHUB_APP_INSTALLATIONS: one App installation per account, "owner=id" pairs separated by
- * spaces or commas (e.g. "netdevs-net=111 webdevs-net=222"), so STAGEDIRECTOR_REPOS can span
+ * spaces or commas (e.g. "example-org=111 webdevs-net=222"), so STAGEDIRECTOR_REPOS can span
  * accounts. Pure.
  */
 export function parseInstallations(text: string | undefined): Map<string, number> {

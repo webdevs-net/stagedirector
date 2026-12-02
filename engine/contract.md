@@ -32,7 +32,7 @@ project whose deploy starts its own release workflow sets `actions: write` in it
 own workflow and follow it
 (`gh workflow run release.yml …` then `gh run watch <id> --exit-status`). A run started with this token
 is attributed to `github-actions[bot]`, so the started workflow must not trust its actor: check the
-approval record itself if it releases anything (Loquio's `release-check.sh` does).
+approval record itself if it releases anything (Example App's `release-check.sh` does).
 
 Placeholders in `stagedirector.yml` commands: `{backup}`, `{commit}`, `{stage}`.
 
@@ -88,7 +88,7 @@ the deploy again. The workflow deletes that ref as it reads it (it counts once),
 that exact commit, and then runs the deploy command with
 `STAGEDIRECTOR_OVERWRITE=1`. The command goes ahead and backs up what it replaces as usual. On the last stage (live) the
 button shows only to code owners, and the deploy still needs the code owner's approval of that commit.
-Example: `scripts/deploy.sh` in netdevs-net/mariasplace.
+Example: `scripts/deploy.sh` in example-org/example-site.
 
 ## Backup id
 
@@ -123,9 +123,9 @@ stage, and nothing else on stdout:
 ```json
 [
   {"stageId": "staging", "commit": "9f2c…", "deployedAt": "2026-11-18T10:02:00Z",
-   "deployedBy": "ryan", "behindBy": 0, "outOfSync": [], "pinned": false},
+   "deployedBy": "alex", "behindBy": 0, "outOfSync": [], "pinned": false},
   {"stageId": "live", "commit": "41ab…", "deployedAt": "2026-11-10T09:00:00Z",
-   "deployedBy": "ryan", "behindBy": 3, "outOfSync": [], "pinned": false}
+   "deployedBy": "alex", "behindBy": 3, "outOfSync": [], "pinned": false}
 ]
 ```
 
@@ -166,7 +166,7 @@ The command must:
   anything else if it failed or found a loss (the backup id is shown; there is no automatic rollback).
 
 After exit `0` the workflow clears the cache and runs the stage's smoke test. Example (WordPress, a merge that
-never replaces staging's database): Maria's Place `scripts/copy-live-to-staging.sh --apply --uploads`.
+never replaces staging's database): Example Site `scripts/copy-live-to-staging.sh --apply --uploads`.
 
 ## `tools.pushContent` (Push content to live)
 
@@ -223,7 +223,7 @@ apply with ticks, rather than apply everything.
 
 The run records preview run, export, sha, backup, counts, approved by (the code owner who pressed Apply) and
 requested by in its summary and a `Content applied` annotation. After `0` the workflow clears the cache and runs
-the smoke test. Example (WordPress): Maria's Place `scripts/content-push.sh preview|apply`, wrapping
+the smoke test. Example (WordPress): Example Site `scripts/content-push.sh preview|apply`, wrapping
 `scripts/content-export.php` (on staging) and `scripts/content-import.php --from=FILE [--apply]` (on live).
 
 ## `tools.preflight` (Check before going live)
@@ -239,7 +239,7 @@ The command must:
 
 The workflow puts the checks in a table in the run summary. Useful checks: the previous stage holds exactly the
 default branch; that commit was deployed there; the last stage has no server edits; plugins and settings match
-between the stages; a recent backup exists. Example: Maria's Place `scripts/preflight.sh`.
+between the stages; a recent backup exists. Example: Example Site `scripts/preflight.sh`.
 
 ## Put live with the go-live check and with content
 
@@ -387,10 +387,10 @@ summary. All policy is read from `stagedirector.yml` and `CODEOWNERS` on the
      if the approver is also the one pressing the button. The dashboard can submit
      that review for the person (`POST …/actions/runs/{id}/pending_deployments` with
      their token), so it stays one press.
-   Plan check (2026-11-18): netdevs-net is a personal account on **GitHub Pro**. Per
+   Plan check (2026-11-18): example-org is a personal account on **GitHub Pro**. Per
    GitHub's docs, Pro gives private repos environments, environment secrets and
    deployment-branch rules, but **not required reviewers** (Enterprise only for private
-   repos). Not tested by creating one. So for Meru and Maria's Place the live lock is
+   repos). Not tested by creating one. So for Example Stack and Example Site the live lock is
    step 5 (code-owner approval record) + environment secrets limited to `main`.
    Separate keys per stage keep the live key out of staging jobs.
 8. Branch protection on the default branch, with CODEOWNERS review required for
@@ -410,7 +410,7 @@ What closes it (the owner chooses):
   account) **without** "Commit statuses: write" and "Actions: write" on project repos. Then only the
   person, through the dashboard, can approve or start a run.
 - **A local guard**: a Claude Code `PreToolUse` hook that refuses commands which create an approval
-  status, start a live release or run a live deploy (Loquio has one as a proposal:
+  status, start a live release or run a live deploy (Example App has one as a proposal:
   `docs/proposals/stagedirector-approval-guard.py`). Cheap, but only covers Claude Code's shell.
 - **Required reviewers** on `stagedirector-live`: not available for private repos below Enterprise,
   and a review can also be submitted through the API with the same sign-in, so not enough alone.
@@ -433,7 +433,7 @@ What closes it (the owner chooses):
 ## Limits in this version
 
 - A push deploys only the **first** `trigger: auto` stage.
-- Live takes what Maria's Place's script allows (only `origin/main` tip). If `main`
+- Live takes what Example Site's script allows (only `origin/main` tip). If `main`
   moves after approval, approve the new tip.
 - Custom refs for pins: if GitHub refuses `refs/stagedirector/...` for a repo, switch
   to tags `stagedirector-pin-<stage>` (two lines in the workflow).
@@ -466,7 +466,7 @@ the workflow's "Note progress on this machine" steps append one JSON line per st
 `<dir>/<owner>~<repo>.jsonl`:
 
 ```json
-{"run":123,"repo":"netdevs-net/mariasplace","stage":"staging","commit":"…","action":"deploy","by":"ryan","state":"running","step":2,"at":"…","url":"…"}
+{"run":123,"repo":"example-org/example-site","stage":"staging","commit":"…","action":"deploy","by":"alex","state":"running","step":2,"at":"…","url":"…"}
 ```
 
 `step` is the dashboard's plain step (0 checking, 2 copying, 3 checking the site); `state` is

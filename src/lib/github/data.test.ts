@@ -11,7 +11,7 @@ describe("sample mode (no GitHub credentials)", () => {
     const { getProjects, getProject, getActivity, dataSource } = await import("./data");
     expect(dataSource()).toBe("sample");
     const projects = await getProjects();
-    expect(projects[0].config.name).toBe("Maria's Place");
+    expect(projects[0].config.name).toBe("Example Site");
     expect(await getProject(projects[0].repo)).not.toBeNull();
     expect((await getActivity(projects[0].repo)).length).toBeGreaterThan(0);
   });
@@ -20,9 +20,9 @@ describe("sample mode (no GitHub credentials)", () => {
     const { performAction, getProjects, getActivity } = await import("./data");
     const p = (await getProjects())[0];
     const staging = p.stages.find((s) => s.stageId === "staging")!.commit!;
-    const r = await performAction("claude:ryan", { repo: p.repo, stageId: "live", action: "approve", commit: staging });
+    const r = await performAction("claude:alex", { repo: p.repo, stageId: "live", action: "approve", commit: staging });
     expect(r.ok && r.recordedAs).toBe("request");
-    const real = await performAction("ryan", { repo: p.repo, stageId: "live", action: "approve", commit: staging });
+    const real = await performAction("alex", { repo: p.repo, stageId: "live", action: "approve", commit: staging });
     expect(real.ok && real.recordedAs).toBe("action");
     expect((await getActivity(p.repo))[0].action).toBe("approve");
   });
@@ -30,7 +30,7 @@ describe("sample mode (no GitHub credentials)", () => {
   it("refuses approving a commit that is not on staging", async () => {
     const { performAction, getProjects } = await import("./data");
     const p = (await getProjects())[0];
-    const r = await performAction("ryan", { repo: p.repo, stageId: "live", action: "approve", commit: "c".repeat(40) });
+    const r = await performAction("alex", { repo: p.repo, stageId: "live", action: "approve", commit: "c".repeat(40) });
     expect(r.ok).toBe(false);
   });
 
@@ -38,13 +38,13 @@ describe("sample mode (no GitHub credentials)", () => {
     const { performAction, getProjects, openRequests, answerRequest } = await import("./data");
     const p = (await getProjects())[0];
     const staging = p.stages.find((s) => s.stageId === "staging")!.commit!;
-    const r = await performAction("claude:ryan", { repo: p.repo, stageId: "staging", action: "deploy", commit: staging, note: "please" });
+    const r = await performAction("claude:alex", { repo: p.repo, stageId: "staging", action: "deploy", commit: staging, note: "please" });
     expect(r.ok && r.recordedAs).toBe("request");
     const open = await openRequests(p.repo);
     const id = open.find((x) => x.wants === "deploy" && x.stageId === "staging")!.id;
-    expect((await answerRequest("claude:ryan", p.repo, id, true)).ok).toBe(false);
-    expect((await answerRequest("claude:ryan", p.repo, id, false)).ok).toBe(false);
-    expect((await answerRequest("ryan", p.repo, id, false)).ok).toBe(true);
+    expect((await answerRequest("claude:alex", p.repo, id, true)).ok).toBe(false);
+    expect((await answerRequest("claude:alex", p.repo, id, false)).ok).toBe(false);
+    expect((await answerRequest("alex", p.repo, id, false)).ok).toBe(true);
     expect((await openRequests(p.repo)).some((x) => x.id === id)).toBe(false);
   });
 });
