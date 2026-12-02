@@ -13,7 +13,7 @@ Built for engineering managers: your team moves fast on staging, you decide what
 
 Code moves **local → staging → live** with big, plain-English buttons. Anyone on the team can update staging; only code owners can put anything live. Every push is backed up first, and every push can be undone. Every site, every stage, one calm screen.
 
-*Used end to end on a real WordPress site, from local to staging to live, including backups and rollback.*
+*Works with any stack: your own deploy script does the deploying (WordPress, a Node app, containers, a static site) and Stage Director adds the approvals, backups, checks and record. Proven end to end on a real WordPress site, from local to staging to live, including backups and rollback.*
 Safety on rails, so your team can go fast.
 
 <img src="docs/screenshots/home.png" alt="Stage Director home screen: every project with its stages and a Waiting on you banner" width="900">
