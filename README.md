@@ -67,6 +67,12 @@ Details: [CHANGELOG](CHANGELOG.md).
 
 ---
 
+## Why it exists
+
+Stage Director started with one frustration: GitHub Actions running blindly on a remote machine, taking a long time, and billing for minutes that didn't need to be paid for, when the same work could run locally. So the deploy work runs on your own runner by default. You pay GitHub for none of those minutes, a run starts only when a person presses a button, and the same screen shows approvals, backups and undo.
+
+---
+
 ## Quick start
 
 ```bash
@@ -219,7 +225,7 @@ Clear the cache, save a backup, copy live to staging, update plugins. Plus the s
 ## Yours, not rented
 
 - **Self-hosted.** Runs in Docker on your own server, reachable only over your private network (e.g. Tailscale). No public port.
-- **Built on GitHub Actions, on your own machines.** Buttons start ordinary workflow runs on your own self-hosted runners; GitHub's machines only when a project opts in. The dashboard never holds your hosting keys; they stay in GitHub Environments.
+- **Built on GitHub Actions, on your own machines, so it costs less.** Buttons start ordinary workflow runs on your own self-hosted runners, so the work happens on hardware you already own instead of on GitHub's metered machines. GitHub's machines are used only when a project opts in. The dashboard never holds your hosting keys; they stay in GitHub Environments.
 - **Works with what you have.** Each project brings its own deploy script, whether that's WordPress on shared hosting, a Node app or a static site. Add a small `stagedirector.yml` and a workflow file, and it shows up on the dashboard.
 - **No per-seat pricing.** It runs on your server, under your control.
 
