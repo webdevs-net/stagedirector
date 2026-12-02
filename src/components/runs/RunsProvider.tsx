@@ -10,9 +10,11 @@ interface RunsCtx {
   start: (repo: string, stageId: string, kind: RunKind, commit?: string, overwrite?: boolean) => Promise<string | null>;
   stop: (runId: string) => Promise<string | null>;
   runFor: (repo: string) => ActiveRun | undefined;
+  /** Ask the server for the runs right now (after a press, a finished run, or coming back to the tab). */
+  refresh: () => Promise<void>;
 }
 
-const Ctx = createContext<RunsCtx>({ runs: [], start: async () => null, stop: async () => null, runFor: () => undefined });
+const Ctx = createContext<RunsCtx>({ runs: [], start: async () => null, stop: async () => null, runFor: () => undefined, refresh: async () => undefined });
 
 export function useRuns() {
   return useContext(Ctx);
@@ -32,9 +34,24 @@ export function RunsProvider({ children, idleMs = 60_000 }: { children: ReactNod
   const anyRunning = runs.some((r) => r.state === "running");
   const wasRunning = useRef(false);
   useEffect(() => {
-    if (wasRunning.current && !anyRunning) announceChange(); // a run just ended: re-read stages
+    if (wasRunning.current && !anyRunning) {
+      announceChange(); // a run just ended: re-read stages (and show its failure, if it failed)
+      refresh(); // and re-read the runs at once, so no button stays off for a run that is over
+    }
     wasRunning.current = anyRunning;
-  }, [anyRunning]);
+  }, [anyRunning, refresh]);
+  useEffect(() => {
+    // Coming back to the tab or window: do not wait for the next poll.
+    const onBack = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", onBack);
+    document.addEventListener("visibilitychange", onBack);
+    return () => {
+      window.removeEventListener("focus", onBack);
+      document.removeEventListener("visibilitychange", onBack);
+    };
+  }, [refresh]);
   useEffect(() => {
     refresh();
     // Follow a run closely while one is going; otherwise check rarely, and never in a hidden tab.
@@ -66,5 +83,5 @@ export function RunsProvider({ children, idleMs = 60_000 }: { children: ReactNod
 
   const runFor = useCallback((repo: string) => runs.find((r) => r.repo === repo && r.state === "running"), [runs]);
 
-  return <Ctx.Provider value={{ runs, start, stop, runFor }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ runs, start, stop, runFor, refresh }}>{children}</Ctx.Provider>;
 }

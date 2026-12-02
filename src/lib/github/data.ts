@@ -127,8 +127,10 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
     note: r.url,
     runId: r.id,
   }));
-  // Pin/unpin/clear-cache runs are already logged by the dashboard record; keep runs for pushes and undos.
-  const runEvents = fromRuns.filter((e) => e.action === "push" || e.action === "undo");
+  // Pin/unpin/clear-cache runs are already logged by the dashboard record; keep runs for pushes, undos and
+  // content previews and applies (a failed apply used to leave no trace in History).
+  const HISTORY_RUNS = new Set<ActivityEvent["action"]>(["push", "undo", "content-preview", "content-apply"]);
+  const runEvents = fromRuns.filter((e) => HISTORY_RUNS.has(e.action));
   // Say why the newest failed runs failed (a few, and each run only once: finished runs never change).
   await Promise.all(
     runEvents.filter((e) => e.result === "failed" && e.runId).slice(0, 5).map(async (e) => {
@@ -136,16 +138,16 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
       if (why) e.note = why;
       // Refused before it changed anything (deploy command exit 2, pinned, no approval…): say so,
       // so History reads "update refused", not a failure. Work not in git keeps its own note (its banner reads it).
-      if (unsavedWorkOf(why)) return;
+      if (unsavedWorkOf(why) || e.action.startsWith("content-")) return; // a content run is never "refused" like a deploy
       // The workflow's "Deploy refused" annotation says it; older workflow copies only say it in the log.
       const refusal = refusalFromNote(why) ?? (await refusalOfRun(repo, e.runId!).catch(() => null));
       if (refusal) e.note = refusalNote(refusal);
     }),
   );
   // A dashboard push/undo record and its workflow run describe the same thing; keep the run (it has the result).
-  const key = (e: ActivityEvent) => `${e.action}|${e.stageId}|${e.commit}|${e.actor}`;
+  const key = (e: ActivityEvent) => `${e.action}|${e.stageId}|${e.action.startsWith("content-") ? "" : e.commit}|${e.actor}`;
   const runKeys = new Set(runEvents.map(key));
-  const kept = records.filter((e) => !((e.action === "push" || e.action === "undo") && runKeys.has(key(e))));
+  const kept = records.filter((e) => !(HISTORY_RUNS.has(e.action) && runKeys.has(key(e))));
   return [...kept, ...runEvents].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 

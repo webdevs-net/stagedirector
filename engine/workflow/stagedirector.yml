@@ -63,6 +63,10 @@ permissions:
   # release workflow (`gh workflow run`) sets `actions: write`; no other project needs it, so the
   # token of a website's run cannot start or cancel workflows.
   actions: read
+  # The apply gate (Check rules) reads the check-run annotations of the preview run it applies
+  # (`gh api .../check-runs/<id>/annotations`); without this the gate fails with
+  # "Resource not accessible by integration (HTTP 403)" and nothing is written.
+  checks: read
 
 # One run at a time per project. A newer run waits; GitHub keeps only the newest
 # pending run per group, so a third run while one runs and one waits replaces the waiting one.

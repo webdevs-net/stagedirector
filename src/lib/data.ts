@@ -190,7 +190,7 @@ export async function startRun(repo: string, stageId: string, kind: mock.RunKind
   const r = await gh.performAction(login, { repo, stageId, action, ...(commit && action === "deploy" ? { commit } : {}), ...(overwrite && kind === "update" ? { overwrite: true } : {}) });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a person needs to OK it" };
-  return runs.notePending(repo, stageId, kind);
+  return runs.notePending(repo, stageId, kind, login);
 }
 
 /**
@@ -206,7 +206,7 @@ export async function putLiveWithContent(repo: string, stageId: string, previewR
   const r = await gh.performAction(login, { repo, stageId, action: "deploy", previewRun });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press it in person" };
-  return runs.notePending(repo, stageId, "put-live");
+  return runs.notePending(repo, stageId, "put-live", login);
 }
 
 /** Pin or unpin a stage. Pinned stages take no updates or undos until unpinned (same rule as the workflow). */
@@ -373,5 +373,14 @@ export async function applyContent(repo: string, stageId: string, previewRun: nu
   const r = await gh.performAction(login, { repo, stageId, action: "content-apply", previewRun });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press Apply" };
-  return runs.notePending(repo, stageId, "content-apply");
+  return runs.notePending(repo, stageId, "content-apply", login);
+}
+
+/**
+ * Push content page: the newest finished run on the project, when it failed (reason, link, whether the gate
+ * stopped it before anything was written). Null when it passed, or something is queued or running.
+ */
+export async function getLatestFailure(repo: string): Promise<import("./runFailure").RunFailure | null> {
+  if (!live()) return null;
+  return swr(`failure:${repo}`, 15_000, () => asCaller("runs", () => runs.latestFailure(repo))).catch(() => null);
 }

@@ -306,6 +306,8 @@ export interface ActiveRun {
   /** For a refused run: the reason in the run's own words, when its log gives one. */
   refusedReason?: string | null;
   finishedAt: number | null;
+  /** Who started it (GitHub login, or "auto"); GitHub mode only. */
+  by?: string;
   /** GitHub Actions run id (GitHub mode only). */
   runId?: number;
   /** Link to the run on GitHub (GitHub mode only). */

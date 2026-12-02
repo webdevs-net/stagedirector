@@ -14,6 +14,12 @@ export function verbOf(e: Pick<ActivityEvent, "action" | "result"> & { note?: st
     if (e.result === "stopped") return `${what} stopped`;
     if (e.result === "queued" || e.result === "running") return e.action === "push" ? "updating" : "undoing";
   }
+  if (e.action === "content-preview" || e.action === "content-apply") {
+    const what = e.action === "content-preview" ? "preview" : "apply";
+    if (e.result === "failed") return `${what} failed`;
+    if (e.result === "stopped") return `${what} stopped`;
+    if (e.result === "queued" || e.result === "running") return `${what} running`;
+  }
   return VERB[e.action];
 }
 

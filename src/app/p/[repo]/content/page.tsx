@@ -2,7 +2,8 @@ import { loadProject, type PageProps } from "@/components/load";
 import { ProjectNav } from "@/components/ProjectNav";
 import { ButtonLink, Eyebrow, Page } from "@/components/ui";
 import { ContentPushButtons } from "@/components/ContentPushButtons";
-import { getContentPreview } from "@/lib/data";
+import { getContentPreview, getLatestFailure } from "@/lib/data";
+import { RunFailureBanner } from "@/components/RunFailureBanner";
 import { CONTENT_KINDS, CONTENT_KIND_LABEL, previewProblem } from "@/lib/contentPush";
 
 /**
@@ -14,6 +15,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
   const live = p.config.stages[p.config.stages.length - 1];
   const has = !!p.config.tools?.pushContent;
   const found = has ? await getContentPreview(p.repo, live.id) : null;
+  const failure = has ? await getLatestFailure(p.repo) : null;
   const problem = previewProblem(found?.ref, live.id);
   const isOwner = viewer.role === "code-owner";
 
@@ -30,6 +32,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
         <p className="rounded-xl bg-card p-5 border border-line">This project has no push-content commands. Add <code className="font-mono">tools.pushContent</code> (preview and apply) to stagedirector.yml.</p>
       ) : (
         <>
+          {failure ? <RunFailureBanner failure={failure} /> : null}
           <ContentPushButtons
             repo={p.repo}
             stageId={live.id}
