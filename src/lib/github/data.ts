@@ -5,7 +5,7 @@ import { decide, getRole, approvalValid, type StageAction } from "@/lib/auth";
 import { mayAnswer, openRequestsOf } from "@/lib/auth/permissions";
 import { configuredRepos, dashboardIsApp, getOctokit, personOctokit, selfLogin, splitRepo } from "./client";
 import * as authMod from "@/lib/auth/auth";
-import { changesBetween, defaultBranchHead, landedSince, readConfig, recentRuns, releaseCandidates, resolveRunStage, runFailureReason, startRunRefusal, roleSource, stageStatuses, pinRefExists, setOverwriteRef, startRun, cancelRun, runLog, type RunAction } from "./repo";
+import { changesBetween, defaultBranchHead, landedSince, readConfig, recentRuns, releaseCandidates, resolveRunStage, runFailureReason, startRunRefusal, roleSource, stageStatuses, pinRefExists, setOverwriteRef, startRun, cancelRun, runLog, type RunAction, type RunInfo } from "./repo";
 import { DeploymentStore, MemoryStore, type EventStore } from "./store";
 import { sampleActivity, sampleProjects } from "./sample";
 import { invalidate, swr } from "./swr";
@@ -14,7 +14,7 @@ import { refusalOfRun } from "./runs";
 import { refusalFromNote, refusalNote } from "@/lib/refusal";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
-import { parseContentPreview, SELECTABLE_KINDS, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
+import { parseApplyResult, parseContentPreview, previewState, SELECTABLE_KINDS, type ApplyResult, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
 const FRESH_MS = 20_000;
@@ -368,11 +368,21 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   return { ok: true, recordedAs: "action", event };
 }
 
+export interface ContentApplyView {
+  runId: number;
+  url: string;
+  at: string;
+  result: ApplyResult;
+}
+
 export interface ContentPreviewView {
   ref: PreviewRef;
   preview: ContentPreview;
   commit: string;
   url: string;
+  state: RunInfo["state"];
+  /** The apply that used this preview and passed, with what its log says it wrote. */
+  applied?: ContentApplyView;
 }
 
 /** The newest content-preview run on a stage, what its log shows, and whether an apply already used it. */
@@ -384,12 +394,43 @@ async function contentPreviewFresh(gh: Octokit, repo: string, stageId: string): 
   const applied = runs.some((r) => r.action === "content-apply" && r.stageId === stageId && r.startedAt > newest.startedAt && r.state !== "failed" && r.state !== "stopped");
   const lines = newest.state === "passed" ? (await runLog(gh, repo, newest.id).catch(() => "")).split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, "")) : [];
   const preview = parseContentPreview(lines);
+  const usedBy = runs.find((r) => r.action === "content-apply" && r.stageId === stageId && r.startedAt > newest.startedAt && r.state === "passed");
+  const appliedView: ContentApplyView | undefined = usedBy
+    ? { runId: usedBy.id, url: usedBy.url, at: usedBy.updatedAt ?? usedBy.startedAt, result: parseApplyResult((await runLog(gh, repo, usedBy.id).catch(() => "")).split(/\r?\n/)) }
+    : undefined;
   return {
+    ...(appliedView ? { applied: appliedView } : {}),
+    state: newest.state,
     ref: { runId: newest.id, stageId, passed: newest.state === "passed", at: newest.startedAt, export: preview.export, sha: preview.sha, newest: true, applied },
     preview,
     commit: newest.commit,
     url: newest.url,
   };
+}
+
+/**
+ * Starts a content preview by itself when the one on hand is missing or stale (a staging deploy ended, live moved
+ * on, a day passed, or it was used). Skips when a preview is already going or queued, or when the newest one
+ * failed after the last staging deploy (no retry loop). Returns what it did, never throws on "not allowed".
+ */
+export async function autoPreview(actor: string, repo: string): Promise<"started" | "skipped"> {
+  const project = await getProjectFresh(repo, actor);
+  const stages = project?.config.stages ?? [];
+  if (!project || stages.length < 2 || !project.config.tools?.pushContent) return "skipped";
+  const live = stages[stages.length - 1];
+  const before = project.stages.find((s) => s.stageId === stages[stages.length - 2].id);
+  const liveState = project.stages.find((s) => s.stageId === live.id);
+  const view = await getContentPreview(repo, live.id);
+  const st = previewState({
+    running: false,
+    liveCommit: liveState?.commit ?? null,
+    stagingDeployedAt: before?.deployedAt ?? null,
+    preview: view ? { passed: view.ref.passed, failed: view.state === "failed", at: view.ref.at, commit: view.commit, empty: view.preview.empty, applied: view.ref.applied } : null,
+  });
+  if (view && (view.state === "running" || view.state === "queued")) return "skipped";
+  if (st !== "none" && st !== "stale") return "skipped";
+  const r = await performAction(actor, { repo, stageId: live.id, action: "content-preview" });
+  return r.ok && r.recordedAs === "action" ? "started" : "skipped";
 }
 
 /** For the Push content page. */

@@ -13,7 +13,9 @@ import { RequestsCard } from "@/components/RequestsCard";
 import { mayAnswer } from "@/lib/auth/permissions";
 import { PreviewToggle } from "@/components/PreviewToggle";
 import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
-import { getActivity, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
+import { ContentCard } from "@/components/ContentCard";
+import { changeCount, previewState } from "@/lib/contentPush";
+import { getActivity, getContentPreview, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { goLiveCheckOf } from "@/lib/goLiveCheck";
@@ -42,6 +44,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
     p.config.type === "app" ? releaseCandidates(p.repo, p.config.branch) : Promise.resolve([]),
     getActivity(repoToSlug(p.repo)).catch(() => []),
   ]);
+  const hasContent = !!p.config.tools?.pushContent && !!middle;
+  const contentView = hasContent ? await getContentPreview(p.repo, last.id).catch(() => null) : null;
+  const contentState = previewState({
+    running: false,
+    liveCommit: st(last.id)?.commit ?? null,
+    stagingDeployedAt: middle ? st(middle.id)?.deployedAt ?? null : null,
+    preview: contentView ? { passed: contentView.ref.passed, failed: contentView.state === "failed", at: contentView.ref.at, commit: contentView.commit, empty: contentView.preview.empty, applied: contentView.ref.applied } : null,
+  });
   const failures = p.busy ? [] : unresolvedFailures(activity, p.stages);
   const stageNameOf = (id?: string) => stages.find((s) => s.id === id)?.name ?? "A stage";
   const midRunning = middle ? st(middle.id)?.running ?? null : null;
@@ -132,6 +142,25 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           )}
         </Card>
         </RunOverlay>
+      )}
+
+      {hasContent && middle && (
+        <ContentCard
+          repo={p.repo}
+          stageId={last.id}
+          reviewHref={`${base}/content${q}`}
+          canRun={viewer.role !== "viewer"}
+          blockedNote={viewer.role === "viewer" ? "You can look but not start a preview. Ask a developer or a code owner." : null}
+          facts={{
+            state: contentState,
+            changes: contentView ? changeCount(contentView.preview.items) : 0,
+            unpublish: contentView?.preview.counts.unpublish ?? 0,
+            stagingName: middle.name,
+            liveName: last.name,
+            at: contentView?.ref.at ?? null,
+            emptySince: contentView?.preview.empty ?? null,
+          }}
+        />
       )}
 
       <section aria-labelledby="changes-title" className="flex flex-col gap-3">

@@ -312,6 +312,7 @@ jobs:
                       api "${u#https://api.github.com/}/annotations" --jq '.[] | select(.title == "Content preview") | .message'; done | tail -1)"
             CONTENT_EXPORT="$(sed -n 's/.*export=\([A-Za-z0-9._~\/@+-]*\).*/\1/p' <<<"$NOTE")"
             CONTENT_SHA="$(sed -n 's/.*sha=\([0-9a-f]\{64\}\).*/\1/p' <<<"$NOTE")"
+            case "$NOTE" in *" empty="*|empty=*) fail "Preview run $PREVIEW_RUN found nothing new on staging since the last push, so there is nothing to apply." ;; esac
             [ -n "$CONTENT_EXPORT" ] && [ -n "$CONTENT_SHA" ] || fail "Preview run $PREVIEW_RUN recorded no export. Run a preview again."
             # How many pages and posts the preview would change (update=N create=M in its annotation). Put live
             # skips the content step when that is 0: no backup, no write, nothing to check.
@@ -599,7 +600,7 @@ jobs:
           CONTENT_APPLY_CMD="$(jq -r '.pushContent.apply // empty' <<<"$TOOLS_JSON")"
           PREFLIGHT_CMD="$(jq -r '.preflight // empty' <<<"$TOOLS_JSON")"
           apply_content() { # apply_content: write the previewed export to this stage. Sets RC, BACKUP, COUNTS, REC.
-            export STAGEDIRECTOR_CONTENT_EXPORT="$CONTENT_EXPORT" STAGEDIRECTOR_CONTENT_SHA="$CONTENT_SHA" STAGEDIRECTOR_PREVIEW_RUN="$PREVIEW_RUN" STAGEDIRECTOR_CONTENT_IDS="$CONTENT_IDS" STAGEDIRECTOR_CONTENT_CLASH_IDS="$CONTENT_CLASH_IDS"
+            export STAGEDIRECTOR_CONTENT_EXPORT="$CONTENT_EXPORT" STAGEDIRECTOR_CONTENT_SHA="$CONTENT_SHA" STAGEDIRECTOR_PREVIEW_RUN="$PREVIEW_RUN" STAGEDIRECTOR_CONTENT_IDS="$CONTENT_IDS" STAGEDIRECTOR_CONTENT_CLASH_IDS="$CONTENT_CLASH_IDS" STAGEDIRECTOR_CONTENT_PARTIAL="${CONTENT_IDS:+1}"
             run_cmd content-apply "$(fill "$CONTENT_APPLY_CMD" "")"; RC=$?
             BACKUP="$( { grep -oE '^STAGEDIRECTOR_BACKUP=[A-Za-z0-9._~/@:+-]+' "$LOG" || true; } | tail -1 | cut -d= -f2-)"
             COUNTS="$( { grep -E '^STAGEDIRECTOR_CONTENT_COUNTS=' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -cd 'A-Za-z0-9=_ -' | cut -c1-300)"
@@ -716,12 +717,20 @@ jobs:
             run_cmd content-preview "$(fill "$CONTENT_PREVIEW_CMD" "")"; RC=$?
             EXP="$( { grep -oE '^STAGEDIRECTOR_CONTENT_EXPORT=[A-Za-z0-9._~/@+-]+$' "$LOG" || true; } | tail -1 | cut -d= -f2-)"
             SHA="$( { grep -oE '^STAGEDIRECTOR_CONTENT_SHA=[0-9a-f]{64}$' "$LOG" || true; } | tail -1 | cut -d= -f2)"
+            # Nothing new on the stage before live since the last push: the command says so with
+            # STAGEDIRECTOR_CONTENT_EMPTY=<since> and no export. That is a good preview with nothing to apply.
+            EMPTY="$( { grep -oE '^STAGEDIRECTOR_CONTENT_EMPTY=.*$' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -d '\r' | tr -cd 'A-Za-z0-9 :.+_/-' | cut -c1-80)"
+            if [ "$RC" -eq 0 ] && [ -n "$EMPTY" ] && [ -z "$EXP" ]; then
+              echo "::notice title=Content preview::empty=${EMPTY// /_} ids= clash="
+              say "Content preview finished (nothing on $STAGE changed): nothing new on the stage before it since $EMPTY."
+              exit 0
+            fi
             if [ "$RC" -ne 0 ] || [ -z "$EXP" ] || [ -z "$SHA" ]; then say "Content preview FAILED (exit $RC)${EXP:+; export $EXP}. Nothing on $STAGE changed."; exit 1; fi
             COUNTS="$(grep -oE '^STAGEDIRECTOR_CONTENT_ITEM=[a-z-]+' "$LOG" | cut -d= -f2 | sort | uniq -c | awk '{printf "%s=%s ", $2, $1}')"
-            # The rows a person may tick: update, create and type-clash ids (clash= is the type-clash subset).
-            ROWS="$( { grep -E "^STAGEDIRECTOR_CONTENT_ITEM=(update|create|type-clash)"$'\t' "$LOG" || true; } | awk -F'\t' '{k=$1; sub(/^STAGEDIRECTOR_CONTENT_ITEM=/,"",k); if ($2 ~ /^[A-Za-z0-9_-]+$/ && length($2) <= 40) print k"\t"$2}')"
+            # The rows a person may tick: update, create and unpublish ids (clash= is the unpublish subset; `type-clash` is the old name).
+            ROWS="$( { grep -E "^STAGEDIRECTOR_CONTENT_ITEM=(update|create|unpublish|type-clash)"$'\t' "$LOG" || true; } | awk -F'\t' '{k=$1; sub(/^STAGEDIRECTOR_CONTENT_ITEM=/,"",k); if ($2 ~ /^[A-Za-z0-9_-]+$/ && length($2) <= 40) print k"\t"$2}')"
             IDS="$(cut -f2 <<<"$ROWS" | grep . | paste -sd, - || true)"
-            CLASH="$(awk -F'\t' '$1=="type-clash"{print $2}' <<<"$ROWS" | paste -sd, - || true)"
+            CLASH="$(awk -F'\t' '$1=="type-clash"||$1=="unpublish"{print $2}' <<<"$ROWS" | paste -sd, - || true)"
             # The gate of a later content-apply reads this annotation (title and export=/sha=/ids=/clash= are the contract).
             echo "::notice title=Content preview::export=$EXP sha=$SHA ${COUNTS}ids=$IDS clash=$CLASH"
             say "Content preview ready (nothing on $STAGE changed): $COUNTS"

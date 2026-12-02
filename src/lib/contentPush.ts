@@ -13,14 +13,15 @@
  * Pure helpers only: parsing the log and deciding whether a preview may be applied.
  */
 
-export const CONTENT_KINDS = ["update", "create", "newer-here", "type-clash", "only-here", "missing-upload"] as const;
+export const CONTENT_KINDS = ["update", "create", "unpublish", "newer-here", "mismatch", "only-here", "missing-upload"] as const;
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
 export const CONTENT_KIND_LABEL: Record<ContentKind, string> = {
   update: "Will be updated on live",
   create: "Will be created on live",
   "newer-here": "Skipped: changed on live after staging",
-  "type-clash": "Same id, different type: would change what live shows (tick to apply)",
+  unpublish: "Will unpublish on live (tick the ones you want)",
+  mismatch: "Cannot be applied",
   "only-here": "Only on live (left alone)",
   "missing-upload": "Uploads staging uses that live lacks",
 };
@@ -30,6 +31,8 @@ export interface ContentItem {
   id: string;
   type: string;
   title: string;
+  /** Why a row cannot be applied (kind `mismatch`), in the command's own words. */
+  reason?: string;
 }
 
 export interface ContentPreview {
@@ -37,6 +40,8 @@ export interface ContentPreview {
   sha: string | null;
   items: ContentItem[];
   counts: Record<ContentKind, number>;
+  /** Set when the export holds nothing new: what "since" the command reported (a time, or its own words). */
+  empty: string | null;
 }
 
 /** How long a preview stays good for an apply. Live content changes; an old dry run no longer describes it. */
@@ -44,13 +49,17 @@ export const PREVIEW_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const EXPORT = /STAGEDIRECTOR_CONTENT_EXPORT=(\S+)\s*$/;
 const SHA = /STAGEDIRECTOR_CONTENT_SHA=([0-9a-f]{64})\s*$/;
-const ITEM = /STAGEDIRECTOR_CONTENT_ITEM=([a-z-]+)\t([^\t]*)\t([^\t]*)\t?(.*)$/;
+const ITEM = /STAGEDIRECTOR_CONTENT_ITEM=([a-z-]+)\t([^\t]*)\t([^\t]*)\t?([^\t]*)\t?(.*)$/;
+const EMPTY = /STAGEDIRECTOR_CONTENT_EMPTY=(.*)$/;
+/** The old name of `unpublish` (a clash of id and type that live would change); commands that still print it keep working. */
+const ALIAS: Record<string, string> = { "type-clash": "unpublish" };
 const SAFE_PATH = /^[A-Za-z0-9._~/@+-]+$/;
 
 /** Pure: the preview a content-preview run's log shows (export, sha, rows). */
 export function parseContentPreview(lines: string[]): ContentPreview {
   let exp: string | null = null;
   let sha: string | null = null;
+  let empty: string | null = null;
   const items: ContentItem[] = [];
   for (const raw of lines) {
     const l = raw.replace(/\r$/, "");
@@ -58,14 +67,18 @@ export function parseContentPreview(lines: string[]): ContentPreview {
     if (m && SAFE_PATH.test(m[1])) { exp = m[1]; continue; }
     m = SHA.exec(l);
     if (m) { sha = m[1]; continue; }
+    m = EMPTY.exec(l);
+    if (m) { empty = m[1].trim() || "the last push"; continue; }
     m = ITEM.exec(l);
-    if (m && (CONTENT_KINDS as readonly string[]).includes(m[1])) {
-      items.push({ kind: m[1] as ContentKind, id: m[2].trim(), type: m[3].trim(), title: m[4].trim() });
+    const kind = m ? ALIAS[m[1]] ?? m[1] : "";
+    if (m && (CONTENT_KINDS as readonly string[]).includes(kind)) {
+      const reason = m[5]?.trim();
+      items.push({ kind: kind as ContentKind, id: m[2].trim(), type: m[3].trim(), title: m[4].trim(), ...(reason ? { reason } : {}) });
     }
   }
   const counts = Object.fromEntries(CONTENT_KINDS.map((k) => [k, 0])) as Record<ContentKind, number>;
   for (const i of items) counts[i.kind]++;
-  return { export: exp, sha, items, counts };
+  return { export: exp, sha, items, counts, empty };
 }
 
 /** What the dashboard knows about the preview an apply would use. */
@@ -100,12 +113,12 @@ export function previewProblem(p: PreviewRef | null | undefined, stageId: string
 /** Bots and the dashboard's own identities: never a person pressing Apply. */
 export const isBot = (actor: string) => /\[bot\]$/i.test(actor) || actor === "auto" || actor === "github-actions";
 
-/** Kinds a person can tick: rows Apply would write. Type clashes are never written unless ticked. */
-export const SELECTABLE_KINDS: ContentKind[] = ["update", "create", "type-clash"];
+/** Kinds a person can tick: rows Apply would write. Rows that unpublish on live are written only when ticked. */
+export const SELECTABLE_KINDS: ContentKind[] = ["update", "create", "unpublish"];
 const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
 export const MAX_CONTENT_IDS = 5000;
 
-/** Ticked by default: every update and create. Type clashes start unticked. */
+/** Ticked by default: every update and create. Rows that would unpublish start unticked. */
 export function defaultSelection(items: ContentItem[]): string[] {
   return items.filter((i) => i.kind === "update" || i.kind === "create").map((i) => i.id);
 }
@@ -127,8 +140,72 @@ export function contentIdsToSend(selected: string[], items: ContentItem[]): stri
   return same ? "" : ids.join(",");
 }
 
-/** Ids of the chosen rows that are type clashes (the apply command opts in to these, nothing else). */
+/** Ids of the chosen rows that unpublish on live (the apply command opts in to these, nothing else). */
 export function clashIds(ids: string[], items: ContentItem[]): string[] {
-  const clash = new Set(items.filter((i) => i.kind === "type-clash").map((i) => i.id));
+  const clash = new Set(items.filter((i) => i.kind === "unpublish").map((i) => i.id));
   return ids.filter((id) => clash.has(id));
+}
+
+/** What the Overview card and the review page say about the latest preview. */
+export type PreviewState = "none" | "running" | "stale" | "failed" | "empty" | "ready";
+
+export interface PreviewFacts {
+  /** The newest preview run on the live stage, or null. */
+  preview: { passed: boolean; failed: boolean; at: string; commit: string; empty: string | null; applied: boolean } | null;
+  /** A preview run is going or queued right now. */
+  running: boolean;
+  /** The commit live holds (a preview is only good for the live commit it was made at). */
+  liveCommit: string | null;
+  /** When the stage before live last finished a deploy (ISO), or null. */
+  stagingDeployedAt: string | null;
+}
+
+/**
+ * Is the latest preview usable? A preview is stale when staging was deployed after it started, when live moved on
+ * (the gate needs the same commit), when it is over a day old, or when an apply already used it.
+ */
+export function previewState(f: PreviewFacts, now = Date.now()): PreviewState {
+  if (f.running) return "running";
+  const p = f.preview;
+  if (!p) return "none";
+  const at = Date.parse(p.at);
+  const stale = p.applied || (f.liveCommit && p.commit !== f.liveCommit) || !Number.isFinite(at) || now - at > PREVIEW_MAX_AGE_MS || (f.stagingDeployedAt && Date.parse(f.stagingDeployedAt) > at);
+  if (p.failed) return stale ? "stale" : "failed"; // a failed preview newer than the last deploy is not retried by itself
+  if (stale) return "stale";
+  if (!p.passed) return "running";
+  return p.empty ? "empty" : "ready";
+}
+
+/** Rows a person may apply, by group. */
+export function changeCount(items: ContentItem[]): number {
+  return items.filter((i) => SELECTABLE_KINDS.includes(i.kind)).length;
+}
+
+/** What Apply wrote, from the apply run's log: counts, the backup, and the run's own record. */
+export interface ApplyResult {
+  backup: string | null;
+  counts: string | null;
+  /** The ids that were ticked, when the apply was a selection; null = the default (every update and create). */
+  ticked: string[] | null;
+}
+
+export function parseApplyResult(lines: string[]): ApplyResult {
+  let backup: string | null = null;
+  let counts: string | null = null;
+  let ticked: string[] | null = null;
+  for (const raw of lines) {
+    const l = raw.replace(/\r$/, "");
+    let m = /ticked rows: ([A-Za-z0-9_,-]+)/.exec(l);
+    if (m) ticked = m[1].split(",");
+    m = /STAGEDIRECTOR_BACKUP=(\S+)\s*$/.exec(l);
+    if (m) backup = m[1];
+    m = /STAGEDIRECTOR_CONTENT_COUNTS=(.*)$/.exec(l);
+    if (m) counts = m[1].trim();
+  }
+  return { backup, counts, ticked };
+}
+
+/** The rows an apply wrote: the ticked ids, or (no selection) every update and create of the preview. */
+export function writtenRows(items: ContentItem[], ticked: string[] | null): ContentItem[] {
+  return ticked ? items.filter((i) => ticked.includes(i.id) && SELECTABLE_KINDS.includes(i.kind)) : items.filter((i) => i.kind === "update" || i.kind === "create");
 }

@@ -97,7 +97,7 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
   const toggle = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const setKind = (k: ContentKind, on: boolean) => setPicked((cur) => { const n = new Set(cur); for (const i of items) if (i.kind === k) { if (on) n.add(i.id); else n.delete(i.id); } return n; });
   const n = picked.size;
-  const rowsNote = `${n} ${n === 1 ? "row" : "rows"} ticked${clashPicked ? `, ${clashPicked} of them would change what live shows` : ""}`;
+  const rowsNote = `${n} ${n === 1 ? "row" : "rows"} ticked${clashPicked ? `, ${clashPicked} of them would unpublish on live` : ""}`;
 
   return (
     <>
@@ -153,10 +153,12 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
             const selectable = SELECTABLE_KINDS.includes(k);
             const ticked = rows.filter((i) => picked.has(i.id)).length;
             return (
-              <details key={k} className="rounded-xl bg-card border border-line" open={k === "newer-here" || k === "type-clash" || k === "update"}>
+              <details key={k} className="rounded-xl bg-card border border-line" open={k === "newer-here" || k === "unpublish" || k === "mismatch" || k === "update"}>
                 <summary className="flex min-h-[52px] cursor-pointer items-center justify-between px-5 text-lg font-medium">
                   <span>{CONTENT_KIND_LABEL[k]}</span><span className="text-muted">{selectable ? `${ticked} of ${rows.length} ticked` : rows.length}</span>
                 </summary>
+                {k === "unpublish" ? <p role="note" className="border-t border-chip bg-amber-soft px-5 py-3 text-[15px] font-medium text-amber-ink">Applying these takes the page or post off public view on live. They start unticked: tick the ones you want, or Tick all.</p> : null}
+                {k === "mismatch" ? <p role="note" className="border-t border-chip px-5 py-3 text-[15px] text-muted">These cannot be applied: the same id is a different kind of content on live. They are never written. The reason is next to each.</p> : null}
                 {selectable ? (
                   <div className="flex flex-wrap gap-2 border-t border-chip px-5 py-2">
                     <Button onClick={() => setKind(k, true)} className="min-h-11">Tick all {rows.length}</Button>
@@ -171,10 +173,10 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
                         <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3">
                           <input type="checkbox" className="h-5 w-5 shrink-0 cursor-pointer" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${picked.has(i.id) ? "Untick" : "Tick"} ${i.title || `row ${i.id}`}`} />
                           <span className="w-20 shrink-0 font-mono text-muted">{i.id}</span><span className="w-16 shrink-0 text-muted">{i.type}</span><span className="flex-1">{i.title || "(no title)"}</span>
-                          {k === "type-clash" ? <span className="rounded-full bg-amber-soft px-3 py-0.5 text-sm font-medium text-amber-ink">would unpublish or retype on live</span> : null}
+                          {k === "unpublish" ? <span className="rounded-full bg-amber-soft px-3 py-0.5 text-sm font-medium text-amber-ink">will unpublish on live</span> : null}
                         </label>
                       ) : (
-                        <><span className="w-20 shrink-0 font-mono text-muted">{i.id}</span><span className="w-16 shrink-0 text-muted">{i.type}</span><span>{i.title || "(no title)"}</span></>
+                        <><span className="w-20 shrink-0 font-mono text-muted">{i.id}</span><span className="w-16 shrink-0 text-muted">{i.type}</span><span className="flex-1">{i.title || "(no title)"}{k === "mismatch" ? <span className="block text-muted">{i.reason ?? "The id on live is a different kind of content, so it cannot be applied."}</span> : null}</span></>
                       )}
                     </li>
                   ))}
