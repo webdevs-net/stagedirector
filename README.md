@@ -8,10 +8,12 @@
 **Approve this exact version: anything newer needs a new yes.**
 **Every change in plain English, before it goes anywhere.**
 
-*The friendly deploy dashboard for teams who run lots of websites. Every site. Every stage. One calm screen.*
-Used end to end on a real WordPress site, from local to staging to live, including backups and rollback.
-Code moves **local → staging → live** with big, plain-English buttons.
-Anyone on the team can update staging. Only code owners can put anything live.
+**The friendly deploy dashboard for teams who run lots of websites.**
+Every site, every stage, one calm screen.
+
+Code moves **local → staging → live** with big, plain-English buttons. Anyone on the team can update staging; only code owners can put anything live. Every push is backed up first, and every push can be undone.
+
+*Used end to end on a real WordPress site, from local to staging to live, including backups and rollback.*
 Safety on rails, so your team can go fast.
 
 <img src="docs/screenshots/home.png" alt="Stage Director home screen: every project with its stages and a Waiting on you banner" width="900">
