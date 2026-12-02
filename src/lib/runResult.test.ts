@@ -4,7 +4,7 @@ import { failureText } from "./github/repo";
 import { wording } from "./wording";
 import type { ActivityEvent } from "./types";
 
-const ev = (over: Partial<ActivityEvent>): ActivityEvent => ({ id: "x", at: "2026-11-24T05:06:07Z", actor: "netdevs-net", action: "push", stageId: "beta", ...over });
+const ev = (over: Partial<ActivityEvent>): ActivityEvent => ({ id: "x", at: "2026-11-24T05:06:07Z", actor: "example-org", action: "push", stageId: "beta", ...over });
 
 describe("verbOf", () => {
   it("says a failed update failed, not 'updated'", () => {

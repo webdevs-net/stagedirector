@@ -33,7 +33,7 @@ export default async function HomePage() {
         <div className="flex flex-col gap-3 rounded-xl bg-card px-5 py-4 text-[15px] text-soft">
           <a href="/usage" className="font-medium text-blue-fg underline">GitHub API usage</a>
           <RunnersPanel reports={runners} />
-          {isDemo() && <div>Hostinger · reached through ovh1 over SSH (demo)</div>}
+          {isDemo() && <div>ExampleHost · reached through host1 over SSH (demo)</div>}
         </div>
       </details>
     </Page>

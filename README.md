@@ -5,6 +5,7 @@
 ### Every site. Every stage. One calm screen.
 
 **The friendly deploy dashboard for teams who run lots of websites.**
+Used end to end on a real WordPress site, from local to staging to live, including backups and rollback.
 Code moves **local → staging → live** with big, plain-English buttons.
 Anyone on the team can update staging. Only code owners can put anything live.
 Every live push saves a backup first, and undo is one click.
@@ -17,6 +18,60 @@ Every live push saves a backup first, and undo is one click.
 <br>→ **[The technology behind Stage Director](docs/TECHNOLOGY.md)**
 
 </div>
+
+---
+
+## New in 0.6
+
+<img src="docs/screenshots/overview-content.png" alt="The Content card on a project Overview: 5 pages and posts changed on staging, not on live, with one Review and push content button" width="900">
+
+<sub>Sample data. The Content card on a project's Overview.</sub>
+
+- **Push content, with a tick on every row.** Move pages and posts from staging to live. Choose exactly which rows, see what would unpublish, and every changed row is backed up first.
+- **Guided from the Overview, with an automatic preview.** One button, Review and push content. A preview is made by itself after each staging deploy, then three steps: preview, choose rows, apply.
+- **Queue instead of locked buttons.** Press a button while something runs and your run waits in line and starts by itself. Tick boxes never lock.
+- **Fail loudly, with the reason.** A stopped or failed run is shown in red with why, a link to the run, and whether anything was written to live. A disabled button always says why.
+- **One-run Put live with the go-live check.** Code and ticked content go live in a single run, after the go-live check. **Projects must copy the regenerated [`engine/workflow/stagedirector-full.yml`](engine/workflow/stagedirector-full.yml) into their repo to get push content.**
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/content-review.png" alt="Review page with rows ticked, including a will-unpublish group"><br><sub><b>Choose rows</b>: a tick on every row, and rows that would unpublish in their own group</sub></td>
+<td width="50%"><img src="docs/screenshots/content-result.png" alt="Result page: Written to live site, the rows and the backup"><br><sub><b>Result</b>: what was written, and where the backup is</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/content-queued.png" alt="A preview queued behind a running update, with Cancel queued"><br><sub><b>Queued, not locked</b>: your press waits in line and can be cancelled</sub></td>
+<td width="50%"><img src="docs/screenshots/content-failed.png" alt="A failed apply in red, with the reason and nothing was written to live"><br><sub><b>Fail loudly</b>: the reason, the run link, and whether anything was written</sub></td>
+</tr>
+</table>
+
+<sub>All screenshots are sample data.</sub>
+
+Details: [CHANGELOG](CHANGELOG.md).
+
+---
+
+## How a change gets live
+
+```
+ local  ──▶  staging  ──▶  review + approve  ──▶  go-live check  ──▶  live
+ your work    updates by     a code owner          read-only          code and ticked
+ (a branch)   itself         approves that         dry run            content, backed up
+                             exact version                            first, one run
+```
+
+---
+
+## Quick start
+
+```bash
+npm install
+```
+
+```bash
+STAGEDIRECTOR_DEV_LOGIN=you npm run dev
+```
+
+Open http://localhost:53100. Without GitHub credentials it runs on **sample data**. To connect real projects, follow **[docs/SETUP.md](docs/SETUP.md)**.
 
 ---
 
@@ -49,7 +104,7 @@ Projects are grouped by client, with a coloured bar for each stage, starred favo
 
 Each project page puts everyday work up front: your branch on the left, staging on the right, one big button between them. Below that, every change sitting on staging but not on the live site yet gets a title and a summary anyone can read, with **See on staging** and **See live now** buttons side by side.
 
-<img src="docs/screenshots/project.png" alt="Project page for Maria's Place with banners and everyday work" width="900">
+<img src="docs/screenshots/project.png" alt="Project page for Example Site with banners and everyday work" width="900">
 
 Banners say what needs attention before it turns into a problem:
 

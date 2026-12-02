@@ -3,7 +3,7 @@ import { prFromMessage } from "./localgit";
 
 describe("prFromMessage", () => {
   it("reads GitHub merge commits", () => {
-    expect(prFromMessage("Merge pull request #22 from netdevs-net/claude/fast-pages\n\nFast pages: cached reads\n\nMore text")).toEqual({
+    expect(prFromMessage("Merge pull request #22 from example-org/claude/fast-pages\n\nFast pages: cached reads\n\nMore text")).toEqual({
       pr: 22, title: "Fast pages: cached reads", body: "More text",
     });
   });

@@ -4,7 +4,7 @@
 #
 # Why: GitHub hands a called workflow the caller's secrets (`secrets: inherit`, and the secrets of the
 # environment a called job names) only when both repos belong to the same organization or enterprise.
-# A project owned by another account (e.g. netdevs-net/mariasplace calling webdevs-net/stagedirector)
+# A project owned by another account (e.g. example-org/example-site calling webdevs-net/stagedirector)
 # gets EMPTY secrets in the called jobs: no SSH key, no Basic-auth login, no Tailscale. Such a project
 # copies this full file instead of the short one.
 #

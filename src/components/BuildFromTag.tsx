@@ -25,7 +25,7 @@ export function BuildFromTag({ repo, stageId, stageName, tags, current }: {
   if (!tags.length) {
     return (
       <p className="rounded-xl bg-chip p-5 text-center text-soft">
-        No release tag on the main branch yet. Tag a release (for Loquio: <code>scripts/tag-release.sh</code>), then build the {stageName.toLowerCase()} here.
+        No release tag on the main branch yet. Tag a release (for Example App: <code>scripts/tag-release.sh</code>), then build the {stageName.toLowerCase()} here.
       </p>
     );
   }

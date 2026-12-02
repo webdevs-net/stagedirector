@@ -3,7 +3,7 @@ import { sampleProjects } from "./sample";
 import { runIdOf, toActiveRun } from "./runs";
 
 const config = sampleProjects[0].config;
-const base = { id: 42, action: "deploy", stageId: "staging", commit: "a".repeat(40), by: "ryan", url: "https://github.com/x/y/actions/runs/42", startedAt: new Date().toISOString() };
+const base = { id: 42, action: "deploy", stageId: "staging", commit: "a".repeat(40), by: "alex", url: "https://github.com/x/y/actions/runs/42", startedAt: new Date().toISOString() };
 
 describe("GitHub runs as run-window runs", () => {
   it("maps a running deploy with its steps", () => {

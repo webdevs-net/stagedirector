@@ -8,22 +8,22 @@ const R = (name: string, status: string, busy: boolean, ...labels: string[]): Gh
 
 describe("classifyRunners", () => {
   it("online when an idle runner has the label", () => {
-    expect(classifyRunners([R("a", "online", false, "self-hosted", "ovh1")], ["ovh1"]).ovh1.state).toBe("online");
+    expect(classifyRunners([R("a", "online", false, "self-hosted", "host1")], ["host1"]).host1.state).toBe("online");
   });
   it("busy when every online runner with the label is busy", () => {
-    expect(classifyRunners([R("a", "online", true, "ovh1"), R("b", "offline", false, "ovh1")], ["ovh1"]).ovh1.state).toBe("busy");
+    expect(classifyRunners([R("a", "online", true, "host1"), R("b", "offline", false, "host1")], ["host1"]).host1.state).toBe("busy");
   });
   it("offline when all are offline, or none has the label", () => {
-    const h = classifyRunners([R("mac-test", "offline", false, "mac")], ["mac", "ovh1"]);
+    const h = classifyRunners([R("mac-test", "offline", false, "mac")], ["mac", "host1"]);
     expect(h.mac.state).toBe("offline");
     expect(h.mac.names).toEqual(["mac-test"]);
-    expect(h.ovh1.state).toBe("offline");
+    expect(h.host1.state).toBe("offline");
   });
   it("unknown when GitHub would not list runners", () => {
-    expect(classifyRunners(null, ["ovh1"]).ovh1.state).toBe("unknown");
+    expect(classifyRunners(null, ["host1"]).host1.state).toBe("unknown");
   });
   it("matches labels without caring about case", () => {
-    expect(classifyRunners([R("a", "online", false, "OVH1")], ["ovh1"]).ovh1.state).toBe("online");
+    expect(classifyRunners([R("a", "online", false, "HOST1")], ["host1"]).host1.state).toBe("online");
   });
 });
 
@@ -82,7 +82,7 @@ describe("runner health against fake GitHub", () => {
   });
 
   it("online runner: online, runs start", async () => {
-    fake.repo(REPO).runners = [{ name: "ovh1-a", status: "online", busy: false, labels: ["self-hosted", "testbox"] }];
+    fake.repo(REPO).runners = [{ name: "host1-a", status: "online", busy: false, labels: ["self-hosted", "testbox"] }];
     const { data, runners } = await load();
     expect((await runners.runnerHealth(REPO, ["testbox"])).testbox.state).toBe("online");
     expect((await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) })).ok).toBe(true);
@@ -114,18 +114,18 @@ describe("runnerWarnings", () => {
   const stage = (name: string, runner?: string) => ({ name, runner, deploy: "x", pushers: "developers" });
 
   it("is quiet when every needed label has an online runner", () => {
-    expect(runnerWarnings({ stages: [stage("Beta", "loquio-mac")] }, [r("mac-1", "online", "loquio-mac", "sd-gate")])).toEqual([]);
+    expect(runnerWarnings({ stages: [stage("Beta", "example-app-mac")] }, [r("mac-1", "online", "example-app-mac", "sd-gate")])).toEqual([]);
   });
 
   it("needs sd-gate when the project sets nothing (local by default)", () => {
-    const w = runnerWarnings({ stages: [stage("Staging", "ovh1")] }, [r("ovh1", "online", "ovh1")]);
+    const w = runnerWarnings({ stages: [stage("Staging", "host1")] }, [r("host1", "online", "host1")]);
     expect(w).toHaveLength(1);
     expect(w[0]).toMatchObject({ kind: "no-runner" });
     expect(w[0].text).toContain("sd-gate");
   });
 
   it("names offline runners", () => {
-    const w = runnerWarnings({ gateRunner: "github", stages: [stage("Staging", "ovh1"), stage("Live", "ovh1")] }, [r("box", "offline", "ovh1")]);
+    const w = runnerWarnings({ gateRunner: "github", stages: [stage("Staging", "host1"), stage("Live", "host1")] }, [r("box", "offline", "host1")]);
     expect(w.map((x) => x.kind)).toEqual(["github", "no-runner"]);
     expect(w[1].text).toContain("Staging and Live need");
     expect(w[1].text).toContain("offline (box)");

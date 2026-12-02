@@ -1,5 +1,5 @@
 # Template. Install as /etc/systemd/system/sd-broker-INSTANCE.socket (see README):
-#   sed 's/INSTANCE/meru-staging/g' broker.socket.in > /etc/systemd/system/sd-broker-meru-staging.socket
+#   sed 's/INSTANCE/example-stack-staging/g' broker.socket.in > /etc/systemd/system/sd-broker-example-stack-staging.socket
 # Idle cost: zero processes. systemd holds the socket; a broker starts only per connection.
 [Unit]
 Description=Stage Director deploy broker socket (INSTANCE)

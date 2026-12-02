@@ -34,6 +34,6 @@ describe("gate runner setting", () => {
   it("accepts github or self-hosted only", () => {
     const base = { version: 1, name: "X", branch: "main", stages: [{ id: "staging", name: "Staging", pushers: "developers", trigger: "manual", deploy: "x" }] };
     expect(projectConfigSchema.safeParse({ ...base, gateRunner: "self-hosted" }).success).toBe(true);
-    expect(projectConfigSchema.safeParse({ ...base, gateRunner: "meru-live" }).success).toBe(false);
+    expect(projectConfigSchema.safeParse({ ...base, gateRunner: "example-stack-live" }).success).toBe(false);
   });
 });

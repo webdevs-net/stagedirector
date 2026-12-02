@@ -1,20 +1,20 @@
 import { expect, test } from "@playwright/test";
 
 // Demo mode (no credentials): every screen and button on the built-in data.
-const MP = "/p/netdevs-net~mariasplace";
+const MP = "/p/example-org~example-site";
 
 test("home lists projects, filters and searches", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Your projects/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Waiting on you" })).toBeVisible();
-  await page.getByRole("searchbox").or(page.getByPlaceholder(/search/i)).first().fill("Maria");
-  await expect(page.getByText("Maria's Place").first()).toBeVisible();
+  await page.getByRole("searchbox").or(page.getByPlaceholder(/search/i)).first().fill("Example");
+  await expect(page.getByText("Example Site").first()).toBeVisible();
   await expect(page.getByText("Harbor Dental · Booking")).toHaveCount(0);
 });
 
 test("project page shows stages, waiting changes and the live lock", async ({ page }) => {
   await page.goto(MP);
-  await expect(page.getByRole("heading", { name: "Maria's Place" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Example Site" })).toBeVisible();
   await expect(page.getByText("New login page design")).toBeVisible();
   await expect(page.getByRole("button", { name: /Update staging from (the )?main( branch)?/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Live site", exact: true })).toBeVisible();
@@ -73,7 +73,7 @@ test("Claude request: a person OKs it and History records it", async ({ page }) 
   await box.getByRole("button", { name: "OK, do it" }).click();
   await expect(page.getByRole("region", { name: /Claude asks/ })).toHaveCount(0);
   await page.goto(`${MP}/history`);
-  await expect(page.getByText(/OK for claude:ryan's request/)).toBeAttached();
+  await expect(page.getByText(/OK for claude:alex's request/)).toBeAttached();
 });
 
 test("history filters and CSV download", async ({ page }) => {
@@ -81,7 +81,7 @@ test("history filters and CSV download", async ({ page }) => {
   await page.getByRole("link", { name: "Live site" }).click();
   await expect(page).toHaveURL(/f=live/);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download CSV" }).click()]);
-  expect(dl.suggestedFilename()).toMatch(/^stagedirector-activity-netdevs-net-mariasplace-.*\.csv$/);
+  expect(dl.suggestedFilename()).toMatch(/^stagedirector-activity-example-org-example-site-.*\.csv$/);
   const text = await (await dl.createReadStream()).toArray().then((c) => Buffer.concat(c).toString());
   expect(text.split("\r\n")[0]).toBe("time,project,repo,stage,action,actor,result,commit,run_id,note");
 });

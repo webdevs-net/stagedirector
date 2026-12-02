@@ -11,7 +11,7 @@ describe("swr saved copy on disk", () => {
     delete g.__sdSwr;
     vi.resetModules();
     const first = await import("./swr");
-    expect(await first.swr("p", 60_000, async () => ({ name: "Maria's Place" }))).toEqual({ name: "Maria's Place" });
+    expect(await first.swr("p", 60_000, async () => ({ name: "Example Site" }))).toEqual({ name: "Example Site" });
     await new Promise((r) => setTimeout(r, 1200)); // write is debounced 1 s
     expect(existsSync(file)).toBe(true);
 
@@ -20,7 +20,7 @@ describe("swr saved copy on disk", () => {
     vi.resetModules();
     const second = await import("./swr");
     const down = async () => { throw new Error("rate limited"); };
-    expect(await second.swr("p", 60_000, down)).toEqual({ name: "Maria's Place" });
+    expect(await second.swr("p", 60_000, down)).toEqual({ name: "Example Site" });
     delete process.env.STAGEDIRECTOR_CACHE_FILE;
   });
 });

@@ -1,6 +1,7 @@
 import type { RunFailure } from "@/lib/runFailure";
 import { failureSentence, failureTitle, NOTHING_WRITTEN } from "@/lib/runFailure";
 import { Icon } from "./ui";
+import { LocalTime } from "./LocalTime";
 
 /** A run Stage Director started ended in failure: red, with the reason, the run link, and whether anything reached live. */
 export function RunFailureBanner({ failure }: { failure: RunFailure }) {
@@ -12,7 +13,7 @@ export function RunFailureBanner({ failure }: { failure: RunFailure }) {
         <span className="text-[15px] text-ink">{failureSentence(failure)}</span>
         {failure.nothingWritten ? <span className="text-[15px] font-medium text-ink">{NOTHING_WRITTEN} It stopped at {failure.job ?? "the rules check"}, before any deploy step.</span> : null}
         <span className="text-[15px] text-muted">
-          <a className="text-blue-fg underline" href={failure.url} target="_blank" rel="noreferrer">Run #{failure.runId} on GitHub</a> · {new Date(failure.at).toLocaleString()}
+          <a className="text-blue-fg underline" href={failure.url} target="_blank" rel="noreferrer">Run #{failure.runId} on GitHub</a> · <LocalTime value={failure.at} />
         </span>
       </span>
     </div>

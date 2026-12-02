@@ -3,8 +3,8 @@ import { parseLocalPaths, parseLog, parsePorcelain } from "./parse";
 
 describe("local git parsing", () => {
   it("reads repo=path pairs", () => {
-    expect(parseLocalPaths("netdevs-net/mariasplace=/Users/me/Sites/MariasPlace, a/b = /x y")).toEqual({
-      "netdevs-net/mariasplace": "/Users/me/Sites/MariasPlace",
+    expect(parseLocalPaths("example-org/example-site=/Users/me/Sites/ExampleSite, a/b = /x y")).toEqual({
+      "example-org/example-site": "/Users/me/Sites/ExampleSite",
       "a/b": "/x y",
     });
     expect(parseLocalPaths("junk")).toEqual({});

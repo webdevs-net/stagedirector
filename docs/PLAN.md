@@ -7,7 +7,7 @@
 - 2026-12-01 (push content): `ProjectConfig.tools.pushContent?: { preview; apply }`; `ActivityEvent.action` and `wants` gain `"content-preview"` and `"content-apply"`.
 
 - 2026-12-01 (copy live): `ActivityEvent.action` and `ActivityRequest.wants` gain `"copy-live"` (Copy live to staging tile, `tools.copyLiveToStaging`).
-- 2026-11-23 — Apps (Loquio): `ProjectConfig.type?: "site" | "app"` (wording, site-only tools hidden),
+- 2026-11-23 — Apps (Example App): `ProjectConfig.type?: "site" | "app"` (wording, site-only tools hidden),
   `ProjectConfig.host?: "none"` (workflow loads no SSH key, joins no tailnet), `ProjectConfig.timeoutMinutes?`
   (deploy job limit, 5–360, default 45), and `StageStatus.version?: string | null` (the `v*` tag on the stage's
   commit, filled for `type: app` from the repo's tags). App projects build their first deployable stage from a chosen

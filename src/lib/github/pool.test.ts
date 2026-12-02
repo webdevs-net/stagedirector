@@ -8,7 +8,7 @@ describe("routeOf", () => {
     expect(routeOf("get", "https://api.github.com/repos/a/b/deployments/123/statuses?per_page=1")).toBe("GET /repos/{owner}/{repo}/deployments/{id}/statuses");
     expect(routeOf("GET", "https://api.github.com/repos/a/b/commits/" + "f".repeat(40) + "/statuses")).toBe("GET /repos/{owner}/{repo}/commits/{sha}/statuses");
     expect(routeOf("GET", "https://api.github.com/repos/a/b/contents/x/y.yml")).toBe("GET /repos/{owner}/{repo}/contents/{path}");
-    expect(routeOf("GET", "https://api.github.com/repos/a/b/collaborators/ryan/permission")).toBe("GET /repos/{owner}/{repo}/collaborators/{username}/permission");
+    expect(routeOf("GET", "https://api.github.com/repos/a/b/collaborators/alex/permission")).toBe("GET /repos/{owner}/{repo}/collaborators/{username}/permission");
     expect(routeOf("POST", "https://api.github.com/app/installations/42/access_tokens")).toBe("POST /app/installations/{id}/access_tokens");
   });
 });

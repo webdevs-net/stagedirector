@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { observedEnvironment, pickRunning, type Observed } from "./repo";
 
-const seen = (commit: string, at: string): Observed => ({ commit, at, by: "ryan", source: "terminal" });
+const seen = (commit: string, at: string): Observed => ({ commit, at, by: "alex", source: "terminal" });
 
 describe("outside deploys", () => {
   it("uses an environment name the live gate never reads", () => {

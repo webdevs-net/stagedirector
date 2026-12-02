@@ -1,4 +1,4 @@
--- Run on the STAGING Mautic database (container stg-meru-mautic-db-1) right after any copy from
+-- Run on the STAGING Mautic database (container stg-example-stack-mautic-db-1) right after any copy from
 -- live, before staging starts. Keeps only the company's internal test contacts mailable: every
 -- other contact loses its email and phone. NOT RUN YET.
 -- Replace the list with staging's GATEWAY_RECIPIENT_ALLOWLIST (= live's GATEWAY_CAP_EXEMPT_RECIPIENTS),
