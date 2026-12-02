@@ -200,6 +200,21 @@ requested by in its summary and a `Content applied` annotation. After `0` the wo
 the smoke test. Example (WordPress): Maria's Place `scripts/content-push.sh preview|apply`, wrapping
 `scripts/content-export.php` (on staging) and `scripts/content-import.php --from=FILE [--apply]` (on live).
 
+## `tools.preflight` (Check before going live)
+
+A read-only answer to "would Put live work right now?", started by the toolbox's **Check before going live**
+(`action: preflight`) on the last stage. The workflow refuses it on any other stage and when the command is
+missing. It runs while the stage is pinned. A code owner starts it; a Claude session may ask.
+
+The command must:
+- **change nothing** on any stage (read only, dry runs only);
+- print one line per check: `STAGEDIRECTOR_PREFLIGHT=<check>\t<ok|warn|fail>\t<detail>`;
+- exit `0` when nothing failed (warnings allowed), anything else when Put live would not go through.
+
+The workflow puts the checks in a table in the run summary. Useful checks: the previous stage holds exactly the
+default branch; that commit was deployed there; the last stage has no server edits; plugins and settings match
+between the stages; a recent backup exists. Example: Maria's Place `scripts/preflight.sh`.
+
 ## `tools.clearCache`
 
 Clears the stage's caches (`STAGEDIRECTOR_STAGE`). Idempotent. Failure is reported

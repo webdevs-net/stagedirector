@@ -37,7 +37,7 @@ on:
         required: true
         type: choice
         default: deploy
-        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live, content-preview, content-apply]
+        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live, content-preview, content-apply, preflight]
       requested_by:
         description: Who asked (GitHub login, or claude:<login> for an AI session acting for a person)
         required: true
@@ -151,7 +151,7 @@ jobs:
           fi
           [[ "$STAGE" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || fail "Stage id '$STAGE' is not valid."
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "commit must be a full 40-character lowercase SHA."
-          case "$ACTION" in deploy|rollback|pin|unpin|clear-cache|snapshot|copy-live|content-preview|content-apply) ;; *) fail "Unknown action '$ACTION'." ;; esac
+          case "$ACTION" in deploy|rollback|pin|unpin|clear-cache|snapshot|copy-live|content-preview|content-apply|preflight) ;; *) fail "Unknown action '$ACTION'." ;; esac
           [[ "$REQUESTED_BY" =~ ^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$ ]] || fail "requested_by '$REQUESTED_BY' is not valid."
           git cat-file -e "$COMMIT^{commit}" 2>/dev/null || git fetch -q origin "$COMMIT" 2>/dev/null || true
           git cat-file -e "$COMMIT^{commit}" 2>/dev/null || fail "Commit $COMMIT is not in this repository."
@@ -174,6 +174,10 @@ jobs:
               [ -n "$(jq -r '.tools.copyLiveToStaging // empty' "$CFG")" ] || fail "No tools.copyLiveToStaging command in stagedirector.yml."
               [ "$IDX" != "$LAST_IDX" ] && [ "$IDX" != 0 ] || fail "Copy live to staging only runs on a staging stage, never on '$STAGE'."
               [ "$PUSHERS" = developers ] || fail "Copy live to staging needs a stage with pushers: developers ('$STAGE' has $PUSHERS)." ;;
+            preflight)
+              # Go-live check: read-only on both sites, only on the last stage, only with the command.
+              [ -n "$(jq -r '.tools.preflight // empty' "$CFG")" ] || fail "No tools.preflight command in stagedirector.yml."
+              [ "$IDX" = "$LAST_IDX" ] || fail "Preflight checks the last stage, never '$STAGE'." ;;
             content-preview|content-apply)
               # Push content (staging -> live): only on the last stage, only a code-owners one, only with both commands.
               [ -n "$(jq -r '.tools.pushContent.preview // empty' "$CFG")" ] && [ -n "$(jq -r '.tools.pushContent.apply // empty' "$CFG")" ] \
@@ -181,7 +185,7 @@ jobs:
               [ "$IDX" = "$LAST_IDX" ] || fail "Push content only runs on the last stage, never on '$STAGE'."
               [ "$PUSHERS" = code-owners ] || fail "Push content needs a last stage with pushers: code-owners ('$STAGE' has $PUSHERS)." ;;
           esac
-          case "$ACTION" in deploy|rollback|clear-cache|snapshot|copy-live|content-preview|content-apply) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label: the label of one of your own runners (or github to opt in to GitHub's machines)." ;; esac
+          case "$ACTION" in deploy|rollback|clear-cache|snapshot|copy-live|content-preview|content-apply|preflight) [[ "$RUNNER" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "Stage '$STAGE' needs a runner label: the label of one of your own runners (or github to opt in to GitHub's machines)." ;; esac
 
           # ---- who may act -------------------------------------------------------------
           codeowners() { # logins on the last "*" line of CODEOWNERS on the default branch; teams expanded
@@ -240,7 +244,7 @@ jobs:
             printf 'Unpinned **%s** by %s (asked by %s).\n' "$STAGE" "$ACTOR" "$REQUESTED_BY" >> "$GITHUB_STEP_SUMMARY"
             stop "Unpinned $STAGE."
           fi
-          if [ "$PINNED" = true ] && [ "$ACTION" != clear-cache ] && [ "$ACTION" != snapshot ] && [ "$ACTION" != content-preview ]; then
+          if [ "$PINNED" = true ] && [ "$ACTION" != clear-cache ] && [ "$ACTION" != snapshot ] && [ "$ACTION" != content-preview ] && [ "$ACTION" != preflight ]; then
             fail "Stage '$STAGE' is pinned. Unpin it first."
           fi
 
@@ -549,6 +553,7 @@ jobs:
           COPY_LIVE_CMD="$(jq -r '.copyLiveToStaging // empty' <<<"$TOOLS_JSON")"
           CONTENT_PREVIEW_CMD="$(jq -r '.pushContent.preview // empty' <<<"$TOOLS_JSON")"
           CONTENT_APPLY_CMD="$(jq -r '.pushContent.apply // empty' <<<"$TOOLS_JSON")"
+          PREFLIGHT_CMD="$(jq -r '.preflight // empty' <<<"$TOOLS_JSON")"
           export STAGEDIRECTOR=1 STAGEDIRECTOR_STAGE="$STAGE" STAGEDIRECTOR_COMMIT="$COMMIT" \
                  STAGEDIRECTOR_ACTOR="$ACTOR" STAGEDIRECTOR_REQUESTED_BY="$REQUESTED_BY" STAGEDIRECTOR_RUN_URL="$RUN_URL" \
                  STAGEDIRECTOR_NO_DOWNTIME="${NO_DOWNTIME:-0}"
@@ -635,6 +640,22 @@ jobs:
             clear_cache
             if smoke; then say "Copied live to $STAGE${BACKUP:+ (backup before the copy: $BACKUP)}."; exit 0; fi
             say "Copied live to $STAGE, but the smoke test FAILED${BACKUP:+. Backup before the copy: $BACKUP}."; exit 1
+            ;;
+
+          preflight)
+            # "Would Put live work right now?" Read-only on every stage: the command must change nothing.
+            # It prints STAGEDIRECTOR_PREFLIGHT=<check>\t<ok|warn|fail>\t<detail> lines; exit 0 = ready.
+            [ -n "$PREFLIGHT_CMD" ] || { say "No preflight command."; exit 1; }
+            run_cmd preflight "$(fill "$PREFLIGHT_CMD" "")"; RC=$?
+            { echo; echo "| Check | Result | Detail |"; echo "|---|---|---|"
+              { grep -E '^STAGEDIRECTOR_PREFLIGHT=' "$LOG" || true; } | cut -d= -f2- | tr -d '|' \
+                | awk -F'\t' '{ printf "| %s | %s | %s |\n", $1, $2, $3 }'; } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$RC" -eq 0 ]; then
+              echo "::notice title=Preflight::ready"
+              say "Ready to go live: every check passed for $STAGE. Nothing changed."; exit 0
+            fi
+            echo "::warning title=Preflight::not ready"
+            say "Not ready to go live (exit $RC): see the checks above. Nothing changed."; exit 1
             ;;
 
           content-preview)

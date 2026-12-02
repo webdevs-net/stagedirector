@@ -227,3 +227,19 @@ describe("push content (preview, then apply)", () => {
     expect(decide({ ...pv, actor: "v", role: "viewer" }).allowed).toBe(false);
   });
 });
+
+describe("check before going live (preflight)", () => {
+  const withPre: ProjectConfig = { ...config, tools: { ...config.tools, preflight: "scripts/preflight.sh" } };
+  const last = config.stages[config.stages.length - 1].id;
+  const first = config.stages[0].id;
+  it("a code owner runs it on the last stage; a Claude session asks", () => {
+    expect(decide({ config: withPre, stageId: last, action: "preflight", actor: "ryan", role: "code-owner" })).toEqual({ allowed: true, recordAs: "action" });
+    expect(decide({ config: withPre, stageId: last, action: "preflight", actor: "claude:ryan", role: "code-owner" })).toEqual({ allowed: true, recordAs: "request" });
+  });
+  it("never without the command, on another stage, or for a developer or viewer", () => {
+    expect(decide({ config, stageId: last, action: "preflight", actor: "ryan", role: "code-owner" }).allowed).toBe(false);
+    expect(decide({ config: withPre, stageId: first, action: "preflight", actor: "ryan", role: "code-owner" }).allowed).toBe(false);
+    expect(decide({ config: withPre, stageId: last, action: "preflight", actor: "dev", role: "developer" }).allowed).toBe(false);
+    expect(decide({ config: withPre, stageId: last, action: "preflight", actor: "v", role: "viewer" }).allowed).toBe(false);
+  });
+});
