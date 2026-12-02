@@ -64,11 +64,17 @@ describe("choosing rows", () => {
 import { changeCount, parseApplyResult, previewState, writtenRows, type PreviewFacts } from "./contentPush";
 
 describe("row kinds", () => {
-  it("a would-unpublish row is a normal, tickable row; the old name type-clash still means that", () => {
-    const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_ITEM=unpublish\t11\tpage\tOld page", "STAGEDIRECTOR_CONTENT_ITEM=type-clash\t12\tpage\tOther"]);
-    expect(p.items.map((i) => i.kind)).toEqual(["unpublish", "unpublish"]);
-    expect(p.counts.unpublish).toBe(2);
-    expect(changeCount(p.items)).toBe(2);
+  it("a would-unpublish row is a normal, tickable row", () => {
+    const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_ITEM=unpublish\t11\tpage\tOld page"]);
+    expect(p.items.map((i) => i.kind)).toEqual(["unpublish"]);
+    expect(changeCount(p.items)).toBe(1);
+  });
+  it("the old name type-clash (same id, other kind of content on live) is never tickable", () => {
+    const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_ITEM=type-clash\t73732\tpage\tThanksgiving Activities (here a flamingo_contact)"]);
+    expect(p.items[0].kind).toBe("mismatch");
+    expect(p.items[0].reason).toMatch(/different kind of content/);
+    expect(changeCount(p.items)).toBe(0);
+    expect(() => _send(["73732"], p.items)).toThrow(/not in the preview/);
   });
   it("only a genuine type mismatch cannot be applied, and carries its reason", () => {
     const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_ITEM=mismatch\t5\tflamingo_contact\tForm entry\tThe id on live is a form entry, not a page."]);

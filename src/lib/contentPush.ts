@@ -51,8 +51,13 @@ const EXPORT = /STAGEDIRECTOR_CONTENT_EXPORT=(\S+)\s*$/;
 const SHA = /STAGEDIRECTOR_CONTENT_SHA=([0-9a-f]{64})\s*$/;
 const ITEM = /STAGEDIRECTOR_CONTENT_ITEM=([a-z-]+)\t([^\t]*)\t([^\t]*)\t?([^\t]*)\t?(.*)$/;
 const EMPTY = /STAGEDIRECTOR_CONTENT_EMPTY=(.*)$/;
-/** The old name of `unpublish` (a clash of id and type that live would change); commands that still print it keep working. */
-const ALIAS: Record<string, string> = { "type-clash": "unpublish" };
+/**
+ * The old name `type-clash` meant "the same id is a different kind of content on live" (e.g. a form entry or an
+ * attachment). Writing such a row would overwrite what live has under that id, so until a command prints the new
+ * kinds it is shown as "Cannot be applied", never as a tickable row.
+ */
+const ALIAS: Record<string, string> = { "type-clash": "mismatch" };
+const LEGACY_REASON = "The same id on live is a different kind of content, so writing this row would overwrite it.";
 const SAFE_PATH = /^[A-Za-z0-9._~/@+-]+$/;
 
 /** Pure: the preview a content-preview run's log shows (export, sha, rows). */
@@ -72,7 +77,7 @@ export function parseContentPreview(lines: string[]): ContentPreview {
     m = ITEM.exec(l);
     const kind = m ? ALIAS[m[1]] ?? m[1] : "";
     if (m && (CONTENT_KINDS as readonly string[]).includes(kind)) {
-      const reason = m[5]?.trim();
+      const reason = m[5]?.trim() || (m![1] === "type-clash" ? LEGACY_REASON : "");
       items.push({ kind: kind as ContentKind, id: m[2].trim(), type: m[3].trim(), title: m[4].trim(), ...(reason ? { reason } : {}) });
     }
   }

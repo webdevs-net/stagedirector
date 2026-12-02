@@ -182,7 +182,7 @@ dry-runs the import on this stage. It must change nothing on this stage. It must
   `unpublish` (applying it takes the page off public view on live; a normal, tickable row, unticked by default),
   `newer-here` (skipped: changed on live after staging), `mismatch` (the id on live is another kind of content,
   e.g. a form entry; never written; `<reason>` is shown beside it in plain words), `only-here`, `missing-upload`.
-  `type-clash` is the old name of `unpublish` and is still read as that.
+  `type-clash` is the old name of `mismatch` (same id, other kind of content on live) and is read as that: never tickable.
 - When there is nothing new on the stage before live since the last push: print
   `STAGEDIRECTOR_CONTENT_EMPTY=<since>` (an ISO time is shown in the viewer's own time zone; any other text is shown
   as is) and **no** export or sha lines, then exit `0`. That is a good preview with nothing to apply, not a failure.
