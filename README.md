@@ -16,9 +16,9 @@ Code moves **local → staging → live** with big, plain-English buttons. Anyon
 *Works with any stack: your own deploy script does the deploying (WordPress, a Node app, containers, a static site) and Stage Director adds the approvals, backups, checks and record. Proven end to end on real production projects, from local to staging to live, including backups and rollback.*
 Safety on rails, so your team can go fast.
 
-<img src="docs/screenshots/home.png" alt="Stage Director home screen: every project with its stages and a Waiting on you banner" width="900">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png"><img src="docs/screenshots/home.png" alt="Stage Director home screen: every project with its stages and a Waiting on you banner" width="900"></picture>
 
-<sub>Self-hosted · Runs on GitHub Actions · Works on your phone</sub>
+<sub>Self-hosted · Runs on GitHub Actions · Works on your phone · Light and dark themes follow your system</sub>
 
 **Under the hood:** Next.js + React · GitHub Actions on your own runner · GitHub as the database (Deployments, statuses, refs) · code-owner live lock · cached, budgeted GitHub API with a counting connection pool · Claude-written update summaries
 <br>→ **[The technology behind Stage Director](docs/TECHNOLOGY.md)**
@@ -29,7 +29,7 @@ Safety on rails, so your team can go fast.
 
 ## New in 0.6
 
-<img src="docs/screenshots/overview-content.png" alt="The Content card on a project Overview: 5 pages and posts changed on staging, not on live, with one Review and push content button" width="900">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-content-dark.png"><img src="docs/screenshots/overview-content.png" alt="The Content card on a project Overview: 5 pages and posts changed on staging, not on live, with one Review and push content button" width="900"></picture>
 
 <sub>Sample data. The Content card on a project's Overview.</sub>
 
@@ -41,16 +41,16 @@ Safety on rails, so your team can go fast.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/content-review.png" alt="Review page with rows ticked, including a will-unpublish group"><br><sub><b>Choose rows</b>: a tick on every row, and rows that would unpublish in their own group</sub></td>
-<td width="50%"><img src="docs/screenshots/content-result.png" alt="Result page: Written to live site, the rows and the backup"><br><sub><b>Result</b>: what was written, and where the backup is</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/content-review-dark.png"><img src="docs/screenshots/content-review.png" alt="Review page with rows ticked, including a will-unpublish group"></picture><br><sub><b>Choose rows</b>: a tick on every row, and rows that would unpublish in their own group</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/content-result-dark.png"><img src="docs/screenshots/content-result.png" alt="Result page: Written to live site, the rows and the backup"></picture><br><sub><b>Result</b>: what was written, and where the backup is</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/content-queued.png" alt="A preview queued behind a running update, with Cancel queued"><br><sub><b>Queued, not locked</b>: your press waits in line and can be cancelled</sub></td>
-<td width="50%"><img src="docs/screenshots/content-failed.png" alt="A failed apply in red, with the reason and nothing was written to live"><br><sub><b>Fail loudly</b>: the reason, the run link, and whether anything was written</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/content-queued-dark.png"><img src="docs/screenshots/content-queued.png" alt="A preview queued behind a running update, with Cancel queued"></picture><br><sub><b>Queued, not locked</b>: your press waits in line and can be cancelled</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/content-failed-dark.png"><img src="docs/screenshots/content-failed.png" alt="A failed apply in red, with the reason and nothing was written to live"></picture><br><sub><b>Fail loudly</b>: the reason, the run link, and whether anything was written</sub></td>
 </tr>
 </table>
 
-<sub>All screenshots are sample data.</sub>
+<sub>All screenshots are sample data. Stage Director follows your system's light or dark theme, and so do these pictures.</sub>
 
 Details: [CHANGELOG](CHANGELOG.md).
 
@@ -100,7 +100,7 @@ Sites go down when unfinished work slips onto the live site, or when someone fix
 
 Projects are grouped by client, with a coloured bar for each stage, starred favourites, search and filters. The **Waiting on you** banner adds up what's ready for live, what's out of sync, which checks failed, and which requests need a yes.
 
-<img src="docs/screenshots/home.png" alt="Home screen with grouped projects" width="900">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png"><img src="docs/screenshots/home.png" alt="Home screen with grouped projects" width="900"></picture>
 
 ---
 
@@ -110,7 +110,7 @@ Projects are grouped by client, with a coloured bar for each stage, starred favo
 
 Each project page puts everyday work up front: your branch on the left, staging on the right, one big button between them. Below that, every change sitting on staging but not on the live site yet gets a title and a summary anyone can read, with **See on staging** and **See live now** buttons side by side.
 
-<img src="docs/screenshots/project.png" alt="Project page for Example Site with banners and everyday work" width="900">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-dark.png"><img src="docs/screenshots/project.png" alt="Project page for Example Site with banners and everyday work" width="900"></picture>
 
 Banners say what needs attention before it turns into a problem:
 
@@ -118,7 +118,7 @@ Banners say what needs attention before it turns into a problem:
 - **Staging is ready to look at**: changes are waiting for a review.
 - **Claude asks**: an AI assistant can *ask* to update staging, and a person says **OK, do it** or **Decline**.
 
-<img src="docs/screenshots/banners.png" alt="All banner types" width="900">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/banners-dark.png"><img src="docs/screenshots/banners.png" alt="All banner types" width="900"></picture>
 
 ---
 
@@ -130,8 +130,8 @@ Before anything reaches visitors there is a go-live check, and Stage Director sh
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/review.png" alt="Review and approve screen"><br><sub><b>Review and approve</b>: before and after for each change, then the to-do list for live</sub></td>
-<td width="50%"><img src="docs/screenshots/live.png" alt="Put 4 changes on the live site?"><br><sub><b>Put it live</b>: what changes, who sees it, and how to undo</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-dark.png"><img src="docs/screenshots/review.png" alt="Review and approve screen"></picture><br><sub><b>Review and approve</b>: before and after for each change, then the to-do list for live</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/live-dark.png"><img src="docs/screenshots/live.png" alt="Put 4 changes on the live site?"></picture><br><sub><b>Put it live</b>: what changes, who sees it, and how to undo</sub></td>
 </tr>
 </table>
 
@@ -147,8 +147,8 @@ Checking what changed → saving a backup → copying files → making sure the 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/updating.png" alt="Updating staging progress page"><br><sub><b>Progress</b>: four friendly steps, with the technical log one click away</sub></td>
-<td width="50%"><img src="docs/screenshots/running.png" alt="Project dimmed while a run is in progress, with the floating run window"><br><sub><b>One run at a time</b>: the project dims and the run window keeps you posted</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/updating-dark.png"><img src="docs/screenshots/updating.png" alt="Updating staging progress page"></picture><br><sub><b>Progress</b>: four friendly steps, with the technical log one click away</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/running-dark.png"><img src="docs/screenshots/running.png" alt="Project dimmed while a run is in progress, with the floating run window"></picture><br><sub><b>One run at a time</b>: the project dims and the run window keeps you posted</sub></td>
 </tr>
 </table>
 
@@ -162,8 +162,8 @@ Clear the cache, save a backup, copy live to staging, update plugins. Plus the s
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/toolbox.png" alt="Toolbox"><br><sub><b>Toolbox</b>: one-click maintenance jobs</sub></td>
-<td width="50%"><img src="docs/screenshots/history.png" alt="History"><br><sub><b>History</b>: who did what, when, with a link to the full log</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/toolbox-dark.png"><img src="docs/screenshots/toolbox.png" alt="Toolbox"></picture><br><sub><b>Toolbox</b>: one-click maintenance jobs</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-dark.png"><img src="docs/screenshots/history.png" alt="History"></picture><br><sub><b>History</b>: who did what, when, with a link to the full log</sub></td>
 </tr>
 </table>
 
