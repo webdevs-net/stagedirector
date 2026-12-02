@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { applyContentAction, putLiveWithContentAction } from "@/app/actions";
 import { Button } from "./ui";
 import { useRuns } from "./runs/RunsProvider";
-import { contentBlock, describeBlockingRun, KIND_LABEL, PREVIEW_HELP, QUEUE_HELP, queuedTitle, whyCannotQueue, type ContentButton } from "@/lib/runBlock";
+import { contentBlock, contentMode, modeLine, describeBlockingRun, KIND_LABEL, PREVIEW_HELP, QUEUE_HELP, queuedTitle, whyCannotQueue, type ContentButton } from "@/lib/runBlock";
 import { CONTENT_KINDS, CONTENT_KIND_LABEL, SELECTABLE_KINDS, clashIds, contentIdsToSend, defaultSelection, type ContentItem, type ContentKind } from "@/lib/contentPush";
 
 /**
@@ -13,7 +13,7 @@ import { CONTENT_KINDS, CONTENT_KIND_LABEL, SELECTABLE_KINDS, clashIds, contentI
  * row Apply would write, then Apply / Put live (a code owner, on the preview shown, for the ticked rows only).
  * A run started here opens the same run window as every other run (progress, result, and the reason on failure).
  */
-export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes, items, previewHeader }: { repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number; items: ContentItem[]; previewHeader: ReactNode }) {
+export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes, items, previewHeader, codeWaiting, approved }: { codeWaiting: boolean; approved: boolean; repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number; items: ContentItem[]; previewHeader: ReactNode }) {
   const { start, stop, runs, lineFor, refresh, adopt } = useRuns();
   const router = useRouter();
   const { active, waiting } = lineFor(repo);
@@ -32,7 +32,8 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
     return () => clearInterval(t);
   }, []);
 
-  const state = { working, canApply, applyNote, changes, hasPreview: !!previewRun, selected: picked.size };
+  const state = { working, canApply, applyNote, changes, hasPreview: !!previewRun, selected: picked.size, approved };
+  const mode = contentMode(codeWaiting);
   const why = (b: ContentButton) => contentBlock(b, state);
   const off = (b: ContentButton) => !!why(b);
   const clashPicked = clashIds([...picked], items).length;
@@ -104,16 +105,26 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
       <div className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line">
         <div className="flex flex-wrap items-center gap-3">
           <Button tone="blue" disabled={off("preview")} onClick={preview}>1. Preview</Button>
-          {!sure ? (
-            <Button tone="teal" disabled={off("apply")} onClick={() => setSure(true)}>2. Apply {previewRun ? `${n} ticked` : "this preview"}</Button>
+          {mode === "apply" ? (
+            !sure ? (
+              <Button tone="teal" disabled={off("apply")} onClick={() => setSure(true)}>2. Apply {previewRun ? `${n} ticked ${n === 1 ? "row" : "rows"}` : "this preview"}</Button>
+            ) : (
+              <>
+                <Button tone="red" disabled={off("confirm")} onClick={apply}>Yes, write {n} {n === 1 ? "row" : "rows"} of run #{previewRun} to live</Button>
+                <Button onClick={() => setSure(false)}>Cancel</Button>
+              </>
+            )
+          ) : !sureLive ? (
+            <Button tone="teal" disabled={off("put-live")} onClick={() => setSureLive(true)}>2. Put live with this content</Button>
           ) : (
             <>
-              <Button tone="red" disabled={off("confirm")} onClick={apply}>Yes, write {n} {n === 1 ? "row" : "rows"} of run #{previewRun} to live</Button>
-              <Button onClick={() => setSure(false)}>Cancel</Button>
+              <Button tone="red" disabled={off("confirm")} onClick={putLive}>Yes, put the approved update live, then write {n} {n === 1 ? "row" : "rows"} of run #{previewRun}</Button>
+              <Button onClick={() => setSureLive(false)}>Cancel</Button>
             </>
           )}
         </div>
         <p className="text-[15px] text-muted"><span className="font-medium text-ink">Preview</span> {PREVIEW_HELP}</p>
+        {previewRun ? <p className="text-[15px] text-muted"><span className="font-medium text-ink">Step 2</span> {modeLine(mode, picked.size)}</p> : null}
         {previewRun ? <p className="text-[15px] text-muted">{rowsNote}. Tick the rows below to choose what Apply writes.</p> : null}
         {sure || sureLive ? <p role="status" className="text-[15px] font-medium text-ink">This writes {rowsNote} to live. Every row is backed up first.</p> : null}
         {working ? line("shared", "Sending.", shared!) : null}
@@ -129,19 +140,8 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
         ) : null}
         {notice ? line("notice", "Not queued.", notice) : null}
         {reasonLine("preview", "Preview")}
-        {!sure ? reasonLine("apply", "Apply") : reasonLine("confirm", "The red button")}
-        <div className="flex flex-wrap items-center gap-3">
-          {!sureLive ? (
-            <Button tone="teal" disabled={off("put-live")} onClick={() => setSureLive(true)}>3. Put live with this content</Button>
-          ) : (
-            <>
-              <Button tone="red" disabled={off("confirm")} onClick={putLive}>Yes, put the approved update live, then write {n} {n === 1 ? "row" : "rows"} of run #{previewRun}</Button>
-              <Button onClick={() => setSureLive(false)}>Cancel</Button>
-            </>
-          )}
-          <span className="text-[15px] text-muted">One run: the go-live check, then the code and the ticked content. Each step that has nothing to do is skipped. Needs the approved update.</span>
-        </div>
-        {!sureLive ? reasonLine("put-live", "Put live with this content") : null}
+        {mode === "apply" ? (!sure ? reasonLine("apply", "Apply") : reasonLine("confirm", "The red button")) : null}
+        {mode === "put-live" ? (!sureLive ? reasonLine("put-live", "Put live with this content") : reasonLine("confirm", "The red button")) : null}
         {error ? <p role="alert" className="text-[15px] font-medium text-red-fg">{error}</p> : null}
       </div>
 

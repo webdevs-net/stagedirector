@@ -159,6 +159,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             liveName: last.name,
             at: contentView?.ref.at ?? null,
             emptySince: contentView?.preview.empty ?? null,
+            codeWaiting: !liveUnknown && n > 0,
           }}
         />
       )}

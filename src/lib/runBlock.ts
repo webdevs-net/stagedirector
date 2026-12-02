@@ -49,6 +49,20 @@ export interface ContentState {
   hasPreview: boolean;
   /** Rows ticked on the preview. */
   selected?: number;
+  /** Put live with content only: is the waiting code change approved by a code owner? Unset = not asked. */
+  approved?: boolean;
+}
+
+/** The one action the content page offers: code still waiting goes live with the content; otherwise just the pages. */
+export type ContentMode = "put-live" | "apply";
+export const contentMode = (codeWaiting: boolean): ContentMode => (codeWaiting ? "put-live" : "apply");
+
+/** A short line saying what the one action will do. */
+export function modeLine(mode: ContentMode, rows: number): string {
+  const r = `${rows} ticked ${rows === 1 ? "row" : "rows"}`;
+  return mode === "put-live"
+    ? `Code changes are waiting on staging too. One run: the go-live check, the approved code, then ${r}.`
+    : `Code is already live. This writes only ${r === "0 ticked rows" ? "the ticked pages" : `the ${r}`}, nothing else.`;
 }
 
 /**
@@ -62,6 +76,7 @@ export function contentBlock(button: ContentButton, s: ContentState): { text: st
   if (!s.hasPreview) return { text: "Run a preview first. Apply writes exactly the preview you looked at." };
   if (!s.canApply) return { text: s.applyNote ?? "Only a code owner can do this." };
   if (s.selected === 0 && s.changes > 0) return { text: "No row is ticked. Tick the pages and posts you want written to live." };
+  if (button === "put-live" && s.approved === false) return { text: "The code change waiting on staging has not been approved yet. A code owner approves it first (Review and approve on the Overview), then this goes live with the content." };
   if (button === "put-live" && s.changes === 0) return { text: "This preview changes no pages or posts, so there is no content to put live. Use Put live for the code." };
   return null;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ageText, formatLocal } from "./localTime";
-import { cardDetail, cardHeadline, type CardFacts } from "./contentCard";
+import { cardDetail, cardHeadline, cardNext, type CardFacts } from "./contentCard";
 
 describe("times in the viewer's zone", () => {
   const now = Date.parse("2026-12-02T21:00:00Z");
@@ -32,5 +32,13 @@ describe("Overview content card text", () => {
     expect(cardDetail({ ...f, state: "stale" }, now)).toMatch(/fresh preview first, then opens the review/);
     expect(cardDetail({ ...f, state: "none", at: null }, now)).toMatch(/preview first/);
     expect(cardHeadline({ ...f, state: "empty" })).toMatch(/Nothing new on staging/);
+  });
+});
+
+describe("Overview card says where the button leads", () => {
+  const f: CardFacts = { state: "ready", changes: 2, unpublish: 0, stagingName: "Staging", liveName: "Live", at: null, emptySince: null };
+  it("one line: Put live with this content when code waits, Apply when it does not", () => {
+    expect(cardNext({ ...f, codeWaiting: true })).toMatch(/ends with Put live with this content \(one run\)/);
+    expect(cardNext({ ...f, codeWaiting: false })).toMatch(/Code is already live.*only the ticked pages/);
   });
 });

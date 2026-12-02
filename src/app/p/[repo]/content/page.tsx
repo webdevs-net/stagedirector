@@ -75,6 +75,8 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
           ) : null}
           <ContentPushButtons
             repo={p.repo}
+            codeWaiting={p.lastKnown !== null && p.waiting.length > 0}
+            approved={!!p.extras.approval}
             stageId={live.id}
             previewRun={found?.ref.runId ?? null}
             canApply={isOwner && !problem}

@@ -12,6 +12,8 @@ export interface CardFacts {
   at: string | null;
   /** From the empty export: since when there is nothing new. */
   emptySince: string | null;
+  /** Code is waiting on staging too, so the review ends in "Put live with this content". */
+  codeWaiting?: boolean;
 }
 
 /** The card's headline: how many pages changed on staging and not on live, or why that is not known yet. */
@@ -26,6 +28,11 @@ export function cardHeadline(f: CardFacts): string {
     case "failed": return "The last preview did not finish";
     default: return "Not checked yet";
   }
+}
+
+/** What the button leads to, in one line. */
+export function cardNext(f: CardFacts): string {
+  return f.codeWaiting ? `Code is waiting on ${f.stagingName.toLowerCase()} too, so the review ends with Put live with this content (one run).` : `Code is already live, so the review ends with Apply: it writes only the ticked pages.`;
 }
 
 /** The line under the headline: age of the preview, and what the button will do. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { contentBlock, describeBlockingRun, queuedTitle, runLine, whyCannotQueue, type ContentState } from "./runBlock";
+import { contentMode, modeLine, contentBlock, describeBlockingRun, queuedTitle, runLine, whyCannotQueue, type ContentState } from "./runBlock";
 
 const NOW = Date.parse("2026-12-02T18:00:00Z");
 const run = { id: "gh-46959799374", kind: "content-apply" as const, startedAt: NOW - 3 * 60_000, by: "ryan", url: "https://github.com/netdevs-net/mariasplace/actions/runs/46959799374", runId: 46959799374 };
@@ -91,5 +91,25 @@ describe("ticks stay enabled while busy", () => {
   });
   it("the three run buttons are not turned off by a running run", () => {
     expect(src).not.toMatch(/runFor|\brun\b\s*&&/);
+  });
+});
+
+describe("one primary action on the content page", () => {
+  it("code waiting on staging: Put live with this content; code already live: Apply only", () => {
+    expect(contentMode(true)).toBe("put-live");
+    expect(contentMode(false)).toBe("apply");
+  });
+  it("says what the action will do", () => {
+    expect(modeLine("apply", 3)).toBe("Code is already live. This writes only the 3 ticked rows, nothing else.");
+    expect(modeLine("put-live", 1)).toMatch(/go-live check, the approved code, then 1 ticked row/);
+  });
+  it("Put live with content says why it is off when the code is not approved yet", () => {
+    expect(contentBlock("put-live", { ...free, approved: false })!.text).toMatch(/not been approved/);
+    expect(contentBlock("put-live", { ...free, approved: true })).toBeNull();
+  });
+  it("never renders both buttons side by side", () => {
+    const src = readFileSync(new URL("../components/ContentPushButtons.tsx", import.meta.url), "utf8");
+    expect(src).not.toMatch(/3\. Put live/);
+    expect(src).toMatch(/mode === "apply" \? \(/);
   });
 });
