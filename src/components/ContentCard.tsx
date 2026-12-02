@@ -6,7 +6,7 @@ import { autoPreviewAction } from "@/app/actions";
 import { Button, Card } from "./ui";
 import { LocalTime } from "./LocalTime";
 import { useRuns } from "./runs/RunsProvider";
-import { cardDetail, cardHeadline, type CardFacts } from "@/lib/contentCard";
+import { cardDetail, cardHeadline, cardNext, type CardFacts } from "@/lib/contentCard";
 import { describeBlockingRun, queuedTitle, whyCannotQueue } from "@/lib/runBlock";
 
 /**
@@ -74,6 +74,7 @@ export function ContentCard({ repo, stageId, reviewHref, facts, canRun, blockedN
         </div>
         <Button tone="blue" disabled={!canRun || !!waitFor} onClick={press} className="min-h-14 px-8 text-[17px]">{label}</Button>
       </div>
+      {facts.state === "ready" ? <p className="text-[15px] text-muted">{cardNext(facts)}</p> : null}
       {!canRun && blockedNote ? <p role="status" className="text-[15px] text-muted"><span className="font-medium text-ink">The button is off.</span> {blockedNote}</p> : null}
       {waitFor ? <p role="status" className="text-[15px] text-muted"><span className="font-medium text-ink">Working.</span> The review page opens by itself when the preview has finished. You can keep using the dashboard; the run window shows progress.</p> : null}
       {busyLine ? <p role="status" className="text-[15px] text-muted">{busyLine}</p> : null}
