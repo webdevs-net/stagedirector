@@ -81,6 +81,18 @@ Open http://localhost:53100. Without GitHub credentials it runs on **sample data
 
 ---
 
+## Who it's for
+
+- **Engineering managers and directors**: decide what goes live, with an approval and a record for every push.
+- **Release managers and DevOps**: a go-live check, backups, one run at a time, and undo.
+- **Agency owners and studios**: many client sites, and nobody can push to a client's live site by accident.
+- **Developers**: move fast on staging; a mistake there stays there.
+- **Content and marketing leads**: push chosen pages and posts without waiting on a developer.
+
+→ **[Who Stage Director is for, in full](docs/WHO-IT-IS-FOR.md)**
+
+---
+
 ## Ship on a Friday. Sleep on a Friday.
 
 Sites go down when unfinished work slips onto the live site, or when someone fixes a file on the server and the next deploy quietly wipes it out. Stage Director makes the safe path the easy one. **Staging first. Live only on purpose.** A mistake on staging is a lesson; a mistake on live is an outage, and Stage Director keeps them apart.
