@@ -8,10 +8,10 @@
 **Approve this exact version: anything newer needs a new yes.**
 **Every change in plain English, before it goes anywhere.**
 
-**The friendly deploy dashboard for teams who run lots of websites.**
-Every site, every stage, one calm screen.
+**The safety layer between your engineers and production.**
+Built for engineering managers: your team moves fast on staging, you decide what goes live, and every change is approved, recorded and reversible.
 
-Code moves **local → staging → live** with big, plain-English buttons. Anyone on the team can update staging; only code owners can put anything live. Every push is backed up first, and every push can be undone.
+Code moves **local → staging → live** with big, plain-English buttons. Anyone on the team can update staging; only code owners can put anything live. Every push is backed up first, and every push can be undone. Every site, every stage, one calm screen.
 
 *Used end to end on a real WordPress site, from local to staging to live, including backups and rollback.*
 Safety on rails, so your team can go fast.
