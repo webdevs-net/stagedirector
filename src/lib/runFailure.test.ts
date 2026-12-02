@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { failureFromLog, failureSentence, failureTitle, failureToShow, isGateJob, noteIsGateFailure } from "./runFailure";
 import { verbOf } from "./runResult";
+import { readFileSync } from "node:fs";
 import type { ActivityEvent } from "./types";
 
 describe("failed run shows its reason", () => {
@@ -38,5 +39,21 @@ describe("queued is not failed", () => {
   it("shows the newest finished run when it failed", () => {
     const f = { state: "failed", id: 1 };
     expect(failureToShow([f, { state: "passed" }])).toBe(f);
+  });
+});
+
+describe("a queued run whose preview went stale while waiting refuses loudly", () => {
+  const gate = readFileSync(new URL("../../.github/workflows/stagedirector.yml", import.meta.url), "utf8");
+  it("the gate re-checks the preview when the run really starts, with a plain reason", () => {
+    expect(gate).toMatch(/fail "Preview run \$PREVIEW_RUN is no longer the newest, or was already applied\. Run a preview again\."/);
+    expect(gate).toMatch(/fail "Preview run \$PREVIEW_RUN was made at /);
+    expect(gate).toMatch(/fail "Row \$id is not in preview run/);
+  });
+  it("shows that reason in red, with 'nothing was written', not as a silent stop", () => {
+    const log = ["Check rules", "##[error]Preview run 46979001 is no longer the newest, or was already applied. Run a preview again.", "##[error]Process completed with exit code 1."];
+    const reason = failureFromLog(log);
+    expect(reason).toMatch(/no longer the newest/);
+    expect(isGateJob("Check rules")).toBe(true);
+    expect(failureSentence({ reason, job: "Check rules", step: null })).toMatch(/Run a preview again/);
   });
 });

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { applyContentAction, putLiveWithContentAction } from "@/app/actions";
 import { Button } from "./ui";
 import { useRuns } from "./runs/RunsProvider";
-import { contentBlock, PREVIEW_HELP, type ContentButton } from "@/lib/runBlock";
+import { contentBlock, describeBlockingRun, KIND_LABEL, PREVIEW_HELP, QUEUE_HELP, queuedTitle, whyCannotQueue, type ContentButton } from "@/lib/runBlock";
 import { CONTENT_KINDS, CONTENT_KIND_LABEL, SELECTABLE_KINDS, clashIds, contentIdsToSend, defaultSelection, type ContentItem, type ContentKind } from "@/lib/contentPush";
 
 /**
@@ -14,9 +14,10 @@ import { CONTENT_KINDS, CONTENT_KIND_LABEL, SELECTABLE_KINDS, clashIds, contentI
  * A run started here opens the same run window as every other run (progress, result, and the reason on failure).
  */
 export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes, items, previewHeader }: { repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number; items: ContentItem[]; previewHeader: ReactNode }) {
-  const { start, runFor, refresh, adopt } = useRuns();
+  const { start, stop, runs, lineFor, refresh, adopt } = useRuns();
   const router = useRouter();
-  const run = runFor(repo);
+  const { active, waiting } = lineFor(repo);
+  const [notice, setNotice] = useState<{ text: string; url?: string; linkLabel?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [sure, setSure] = useState(false);
@@ -31,8 +32,8 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
     return () => clearInterval(t);
   }, []);
 
-  const state = { run, working, canApply, applyNote, changes, hasPreview: !!previewRun, selected: picked.size };
-  const why = (b: ContentButton) => contentBlock(b, state, now);
+  const state = { working, canApply, applyNote, changes, hasPreview: !!previewRun, selected: picked.size };
+  const why = (b: ContentButton) => contentBlock(b, state);
   const off = (b: ContentButton) => !!why(b);
   const clashPicked = clashIds([...picked], items).length;
 
@@ -42,12 +43,23 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
       {w.url ? <a className="text-blue-fg underline" href={w.url} target="_blank" rel="noreferrer">{w.linkLabel}</a> : null}
     </p>
   );
-  // While a run is going (or a press is being sent) every button waits for the same reason: say it once.
-  const shared = run || working ? why("preview") : null;
+  // A run going never turns a button off: a press waits in line behind it. Say so, and show what waits.
+  const shared = working ? why("preview") : null;
   const reasonLine = (b: ContentButton, label: string) => {
     if (shared) return null;
     const w = why(b);
     return w ? line(b, `${label} is off.`, w) : null;
+  };
+  /** True when a press may go in the line; otherwise says why (not an error: the run is just busy). */
+  const mayQueue = (): boolean => {
+    const w = whyCannotQueue(runs, repo);
+    setNotice(w);
+    return !w;
+  };
+  const cancelQueued = async () => {
+    if (!waiting) return;
+    const e = await stop(waiting.id);
+    setNotice(e ? { text: e } : null);
   };
 
   /** The ids to send, or an error shown to the person. */
@@ -56,13 +68,14 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
   };
 
   const preview = async () => {
+    if (!mayQueue()) return;
     setError(null); setWorking(true);
     try { setError(await start(repo, stageId, "content-preview")); } catch { setError("Could not start it. Try again."); } finally { setWorking(false); refresh(); }
   };
   const apply = async () => {
     if (!previewRun) return;
     const chosen = ids();
-    if (chosen === null) return;
+    if (chosen === null || !mayQueue()) return;
     setError(null); setWorking(true);
     try {
       const r = await applyContentAction(repo, stageId, previewRun, chosen);
@@ -73,7 +86,7 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
   const putLive = async () => {
     if (!previewRun) return;
     const chosen = ids();
-    if (chosen === null) return;
+    if (chosen === null || !mayQueue()) return;
     setError(null); setWorking(true);
     try {
       const r = await putLiveWithContentAction(repo, stageId, previewRun, chosen);
@@ -83,7 +96,6 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
 
   const toggle = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const setKind = (k: ContentKind, on: boolean) => setPicked((cur) => { const n = new Set(cur); for (const i of items) if (i.kind === k) { if (on) n.add(i.id); else n.delete(i.id); } return n; });
-  const tickable = canApply && !run && !working;
   const n = picked.size;
   const rowsNote = `${n} ${n === 1 ? "row" : "rows"} ticked${clashPicked ? `, ${clashPicked} of them would change what live shows` : ""}`;
 
@@ -104,7 +116,18 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
         <p className="text-[15px] text-muted"><span className="font-medium text-ink">Preview</span> {PREVIEW_HELP}</p>
         {previewRun ? <p className="text-[15px] text-muted">{rowsNote}. Tick the rows below to choose what Apply writes.</p> : null}
         {sure || sureLive ? <p role="status" className="text-[15px] font-medium text-ink">This writes {rowsNote} to live. Every row is backed up first.</p> : null}
-        {shared ? line("shared", "The buttons are off while this runs.", shared) : null}
+        {working ? line("shared", "Sending.", shared!) : null}
+        {active && !waiting ? line("busy", "A run is going.", { ...describeBlockingRun(active, now), text: `${describeBlockingRun(active, now).text} ${QUEUE_HELP}` }) : null}
+        {active && waiting ? (
+          <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-soft px-4 py-3 text-[15px]">
+            <p className="flex-1">
+              <span className="font-medium text-ink">{queuedTitle(waiting, active)}.</span> {describeBlockingRun(active, now).text} {KIND_LABEL[waiting.kind]} starts by itself when it ends.{" "}
+              {active.url ? <a className="text-blue-fg underline" href={active.url} target="_blank" rel="noreferrer">Run on GitHub</a> : null}
+            </p>
+            <Button onClick={cancelQueued} className="min-h-11">Cancel queued</Button>
+          </div>
+        ) : null}
+        {notice ? line("notice", "Not queued.", notice) : null}
         {reasonLine("preview", "Preview")}
         {!sure ? reasonLine("apply", "Apply") : reasonLine("confirm", "The red button")}
         <div className="flex flex-wrap items-center gap-3">
@@ -119,7 +142,7 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
           <span className="text-[15px] text-muted">One run: the go-live check, then the code and the ticked content. Each step that has nothing to do is skipped. Needs the approved update.</span>
         </div>
         {!sureLive ? reasonLine("put-live", "Put live with this content") : null}
-        {error && !(run && /already running/i.test(error)) ? <p role="alert" className="text-[15px] font-medium text-red-fg">{error}</p> : null}
+        {error ? <p role="alert" className="text-[15px] font-medium text-red-fg">{error}</p> : null}
       </div>
 
       {previewRun ? (
@@ -136,8 +159,8 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
                 </summary>
                 {selectable ? (
                   <div className="flex flex-wrap gap-2 border-t border-chip px-5 py-2">
-                    <Button disabled={!tickable} onClick={() => setKind(k, true)} className="min-h-11">Tick all {rows.length}</Button>
-                    <Button disabled={!tickable} onClick={() => setKind(k, false)} className="min-h-11">Untick all</Button>
+                    <Button onClick={() => setKind(k, true)} className="min-h-11">Tick all {rows.length}</Button>
+                    <Button onClick={() => setKind(k, false)} className="min-h-11">Untick all</Button>
                     {!canApply ? <span className="self-center text-[15px] text-muted">{applyNote ?? "Only a code owner can choose rows."}</span> : null}
                   </div>
                 ) : null}
@@ -146,7 +169,7 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
                     <li key={`${k}-${i.id}-${i.title}`} className="flex items-center gap-3 py-1">
                       {selectable ? (
                         <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3">
-                          <input type="checkbox" className="h-5 w-5 shrink-0 cursor-pointer disabled:cursor-not-allowed" checked={picked.has(i.id)} disabled={!tickable} onChange={() => toggle(i.id)} aria-label={`${picked.has(i.id) ? "Untick" : "Tick"} ${i.title || `row ${i.id}`}`} />
+                          <input type="checkbox" className="h-5 w-5 shrink-0 cursor-pointer" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${picked.has(i.id) ? "Untick" : "Tick"} ${i.title || `row ${i.id}`}`} />
                           <span className="w-20 shrink-0 font-mono text-muted">{i.id}</span><span className="w-16 shrink-0 text-muted">{i.type}</span><span className="flex-1">{i.title || "(no title)"}</span>
                           {k === "type-clash" ? <span className="rounded-full bg-amber-soft px-3 py-0.5 text-sm font-medium text-amber-ink">would unpublish or retype on live</span> : null}
                         </label>
