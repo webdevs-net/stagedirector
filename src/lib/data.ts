@@ -2,6 +2,7 @@
 // (see .env.example) it reads real projects through src/lib/github; without
 // them it serves the built-in demo data from ./mock so the app still runs.
 import "server-only";
+import { whyCannotQueue } from "./runBlock";
 import { revalidateAll, swr } from "./github/swr";
 import { asCaller } from "./github/gateway";
 import { gateway, githubIdentity, rateLimit, rateLimited } from "./github/client";
@@ -183,7 +184,8 @@ export async function startRun(repo: string, stageId: string, kind: mock.RunKind
   if (commit !== undefined && !/^[0-9a-f]{40}$/.test(commit)) return { error: "That is not a commit id" };
   const login = await gh.currentLogin();
   if (!login) return { error: "Sign in with GitHub first" };
-  if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
+  const full = whyCannotQueue(await runs.activeRuns(), repo);
+  if (full) return { error: full.text };
   // Apply needs the preview it applies; it has its own path (applyContent), never the generic one.
   if (kind === "content-apply") return { error: "Apply content from the Push content page, on the preview you looked at" };
   const action = kind === "undo" ? "rollback" : kind === "clear-cache" ? "clear-cache" : kind === "snapshot" ? "snapshot" : kind === "copy-live" || kind === "content-preview" || kind === "preflight" ? kind : "deploy";
@@ -202,7 +204,8 @@ export async function putLiveWithContent(repo: string, stageId: string, previewR
   if (!Number.isInteger(previewRun) || previewRun <= 0) return { error: "Run a preview first" };
   const login = await gh.currentLogin();
   if (!login) return { error: "Sign in with GitHub first" };
-  if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
+  const full = whyCannotQueue(await runs.activeRuns(), repo);
+  if (full) return { error: full.text };
   const r = await gh.performAction(login, { repo, stageId, action: "deploy", previewRun, ...(contentIds ? { contentIds } : {}) });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press it in person" };
@@ -369,7 +372,8 @@ export async function applyContent(repo: string, stageId: string, previewRun: nu
   if (!Number.isInteger(previewRun) || previewRun <= 0) return { error: "Run a preview first" };
   const login = await gh.currentLogin();
   if (!login) return { error: "Sign in with GitHub first" };
-  if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
+  const full = whyCannotQueue(await runs.activeRuns(), repo);
+  if (full) return { error: full.text };
   const r = await gh.performAction(login, { repo, stageId, action: "content-apply", previewRun, ...(contentIds ? { contentIds } : {}) });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a code owner needs to press Apply" };

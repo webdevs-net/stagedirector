@@ -23,8 +23,8 @@ function ago(ms: number): string {
 }
 
 /**
- * Why a run that is going blocks the buttons, in a sentence: what it is, who started it, when,
- * and the GitHub link when known. A run that is only queued says so (it is waiting, not stuck on us).
+ * What a run that is going is, in a sentence: what it is, who started it, when, and the GitHub link
+ * when known. A run that is only waiting for its runner says so (it is waiting, not stuck on us).
  */
 export function describeBlockingRun(run: Pick<ActiveRun, "kind" | "startedAt" | "by" | "url" | "runId" | "waitingForRunner" | "id">, now = Date.now()): { text: string; url?: string; linkLabel?: string } {
   const what = KIND_LABEL[run.kind];
@@ -32,7 +32,7 @@ export function describeBlockingRun(run: Pick<ActiveRun, "kind" | "startedAt" | 
   const waiting = run.waitingForRunner ? ` It is still waiting for the ${run.waitingForRunner} runner to pick it up.` : "";
   const starting = run.id.startsWith("pending-") ? " It was just sent and GitHub has not listed it yet." : "";
   return {
-    text: `${what} is running${who}, started ${ago(Math.max(0, now - run.startedAt))}. Buttons wake up when it ends.${waiting}${starting}`,
+    text: `${what} is running${who}, started ${ago(Math.max(0, now - run.startedAt))}.${waiting}${starting}`,
     ...(run.url ? { url: run.url, linkLabel: run.runId ? `Run #${run.runId} on GitHub` : "Run on GitHub" } : {}),
   };
 }
@@ -40,8 +40,6 @@ export function describeBlockingRun(run: Pick<ActiveRun, "kind" | "startedAt" | 
 export type ContentButton = "preview" | "apply" | "put-live" | "confirm";
 
 export interface ContentState {
-  /** The run that is going on this project, if any. */
-  run?: Pick<ActiveRun, "kind" | "startedAt" | "by" | "url" | "runId" | "waitingForRunner" | "id"> | null;
   /** A press is being sent right now. */
   working: boolean;
   canApply: boolean;
@@ -54,11 +52,11 @@ export interface ContentState {
 }
 
 /**
- * Why a button on the Push content page is disabled, or null when it is not. `url` is the GitHub run to
- * link to. Never "nothing": a disabled button always has a reason the person can read.
+ * Why a button on the Push content page is disabled, or null when it is not. A run that is going never
+ * disables a button: the press waits in line behind it (see `runLine`). Never "nothing": a disabled button
+ * always has a reason the person can read.
  */
-export function contentBlock(button: ContentButton, s: ContentState, now = Date.now()): { text: string; url?: string; linkLabel?: string } | null {
-  if (s.run) return describeBlockingRun(s.run, now);
+export function contentBlock(button: ContentButton, s: ContentState): { text: string; url?: string; linkLabel?: string } | null {
   if (s.working) return { text: "Sending your request to GitHub…" };
   if (button === "preview" || button === "confirm") return null;
   if (!s.hasPreview) return { text: "Run a preview first. Apply writes exactly the preview you looked at." };
@@ -70,3 +68,35 @@ export function contentBlock(button: ContentButton, s: ContentState, now = Date.
 
 /** The one-line description of what Preview does. */
 export const PREVIEW_HELP = "Exports staging's pages and posts and does a dry run of the import on live. It changes nothing on live.";
+
+type LineRun = Pick<ActiveRun, "id" | "repo" | "kind" | "startedAt" | "by" | "url" | "runId" | "waitingForRunner" | "state">;
+
+/**
+ * The line of runs on one project. GitHub runs one at a time per project (the workflow's concurrency group)
+ * and holds ONE run waiting behind it: `active` is the run going, `waiting` the one queued behind it. `full`
+ * means the waiting place is taken, so another press must not be sent (GitHub would silently replace the
+ * waiting run with it).
+ */
+export function runLine<T extends LineRun>(runs: T[], repo: string): { active: T | null; waiting: T | null; full: boolean } {
+  const going = runs.filter((r) => r.repo === repo && r.state === "running").sort((a, b) => a.startedAt - b.startedAt);
+  return { active: going[0] ?? null, waiting: going[1] ?? null, full: going.length >= 2 };
+}
+
+/** An error to show (and refuse with) when the waiting place is taken; null when a press can go in the line. */
+export function whyCannotQueue(runs: LineRun[], repo: string, now = Date.now()): { text: string; url?: string; linkLabel?: string } | null {
+  const { active, waiting, full } = runLine(runs, repo);
+  if (!full || !waiting || !active) return null;
+  const w = describeBlockingRun({ ...waiting, id: waiting.id }, now);
+  return {
+    text: `${KIND_LABEL[waiting.kind]} is already waiting behind ${KIND_LABEL[active.kind].toLowerCase()}, and GitHub holds only one waiting run, so another would replace it. Cancel the waiting one, or wait for ${KIND_LABEL[active.kind].toLowerCase()} to end.`,
+    ...(w.url ? { url: w.url, linkLabel: w.linkLabel } : {}),
+  };
+}
+
+/** Headline of a run that waits in line, for the run window and the page. */
+export function queuedTitle(waiting: Pick<ActiveRun, "kind">, active: Pick<ActiveRun, "kind">): string {
+  return `Queued: ${KIND_LABEL[waiting.kind].toLowerCase()} waits for ${KIND_LABEL[active.kind].toLowerCase()}`;
+}
+
+/** Said while a run is going and nothing waits yet: pressing is fine. */
+export const QUEUE_HELP = "Pressing a button now puts your run in line. It starts by itself when this one ends.";

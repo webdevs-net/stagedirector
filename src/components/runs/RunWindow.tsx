@@ -7,6 +7,7 @@ import { repoToSlug } from "@/lib/shared";
 import { Icon } from "../ui";
 import { refusedTitle } from "@/lib/refusal";
 import { waitingText } from "./waiting";
+import { describeBlockingRun, queuedTitle } from "@/lib/runBlock";
 import { useRuns } from "./RunsProvider";
 
 const VERB: Record<ActiveRun["kind"], string> = { update: "Updating", "put-live": "Putting live:", undo: "Undoing on", "clear-cache": "Clearing cache on", snapshot: "Backing up", "copy-live": "Copying live into", "content-preview": "Previewing content for", "content-apply": "Pushing content to", preflight: "Checking before going live:" };
@@ -32,7 +33,7 @@ export function runTitle(r: ActiveRun, short = false) {
 }
 
 export function RunWindow() {
-  const { runs, stop } = useRuns();
+  const { runs, stop, lineFor } = useRuns();
   const [now, setNow] = useState(() => Date.now());
   const [mini, setMini] = useState<Record<string, boolean>>({});
   const [gone, setGone] = useState<Record<string, boolean>>({});
@@ -67,6 +68,9 @@ export function RunWindow() {
         const ok = r.state === "passed";
         const bad = r.state === "failed";
         const refused = r.state === "refused";
+        // Queued behind another run on the same project: waits, starts by itself, can be cancelled.
+        const line = lineFor(r.repo);
+        const behind = !done && line.waiting?.id === r.id && line.active ? line.active : null;
         const tone = !done ? "bg-card" : ok ? "bg-teal-soft" : bad ? "bg-red-soft" : refused ? "bg-amber-soft" : "bg-chip";
         const base = `/p/${repoToSlug(r.repo)}`;
         if (isMini(r.id)) {
@@ -74,7 +78,7 @@ export function RunWindow() {
             <button key={r.id} type="button" onClick={() => setMini({ ...mini, [r.id]: false })}
               className={`ml-auto flex min-h-11 items-center gap-2.5 rounded-full px-5 font-semibold shadow-lg border border-line ${tone}`}>
               {!done && <span className="run-dot h-2.5 w-2.5 rounded-full bg-blue" aria-hidden="true" />}
-              <span>{r.projectName} · {done ? runTitle(r, true) : `${r.progress}%`}</span>
+              <span>{r.projectName} · {done ? runTitle(r, true) : behind ? "Queued" : `${r.progress}%`}</span>
             </button>
           );
         }
@@ -86,13 +90,19 @@ export function RunWindow() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-muted">{r.projectName}</p>
-                <h2 className="text-lg font-semibold leading-tight">{runTitle(r)}</h2>
+                <h2 className="text-lg font-semibold leading-tight">{behind ? queuedTitle(r, behind) : runTitle(r)}</h2>
               </div>
               <button type="button" aria-label="Minimise" onClick={() => setMini({ ...mini, [r.id]: true })} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-black/5">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
               </button>
             </div>
-            {!done && (
+            {behind && (
+              <p role="status" className="rounded-xl bg-amber-soft px-3 py-2 font-medium">
+                Queued: waiting for {describeBlockingRun(behind, now).text.replace(/\.$/, "")}. It starts by itself when that ends.{" "}
+                {behind.url ? <a className="underline" href={behind.url} target="_blank" rel="noreferrer">Run on GitHub</a> : null}
+              </p>
+            )}
+            {!done && !behind && (
               <>
                 {r.waitingForRunner && <p role="status" className="rounded-xl bg-amber-soft px-3 py-2 font-medium">{waitingText(r.waitingForRunner, r.startedAt)}. Stop it, or it starts by itself once the runner is back.</p>}
                 <p aria-live="polite" className="font-medium">{r.steps[r.step]} <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
@@ -112,7 +122,7 @@ export function RunWindow() {
             {stopErr[r.id] && <p role="alert" className="font-medium text-red-fg">{stopErr[r.id]}</p>}
             <div className="flex flex-wrap gap-2">
               {!done && (
-                <button type="button" onClick={async () => { const e = await stop(r.id); setStopErr((m) => ({ ...m, [r.id]: e ?? "" })); }} className="min-h-11 flex-1 rounded-lg bg-chip px-4 font-semibold">Stop</button>
+                <button type="button" onClick={async () => { const e = await stop(r.id); setStopErr((m) => ({ ...m, [r.id]: e ?? "" })); }} className="min-h-11 flex-1 rounded-lg bg-chip px-4 font-semibold">{behind ? "Cancel queued" : "Stop"}</button>
               )}
               {ok && r.stageUrl && (
                 <a href={r.stageUrl} target="_blank" rel="noreferrer" className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-teal px-4 font-semibold text-white">Open {r.stageName.toLowerCase()}</a>

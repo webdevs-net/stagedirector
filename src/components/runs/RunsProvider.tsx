@@ -4,19 +4,22 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { listRunsAction, startRunAction, stopRunAction } from "@/app/actions";
 import type { ActiveRun, RunKind } from "@/lib/data";
 import { announceChange } from "@/components/LiveRefresh";
+import { runLine } from "@/lib/runBlock";
 
 interface RunsCtx {
   runs: ActiveRun[];
   start: (repo: string, stageId: string, kind: RunKind, commit?: string, overwrite?: boolean) => Promise<string | null>;
   stop: (runId: string) => Promise<string | null>;
   runFor: (repo: string) => ActiveRun | undefined;
+  /** The run going on a project and the one waiting in line behind it (GitHub runs one at a time per project). */
+  lineFor: (repo: string) => { active: ActiveRun | null; waiting: ActiveRun | null; full: boolean };
   /** Ask the server for the runs right now (after a press, a finished run, or coming back to the tab). */
   refresh: () => Promise<void>;
   /** Show a run the server just returned at once (the run window opens now, not at the next poll). */
   adopt: (run: ActiveRun) => void;
 }
 
-const Ctx = createContext<RunsCtx>({ runs: [], start: async () => null, stop: async () => null, runFor: () => undefined, refresh: async () => undefined, adopt: () => undefined });
+const Ctx = createContext<RunsCtx>({ runs: [], start: async () => null, stop: async () => null, runFor: () => undefined, lineFor: () => ({ active: null, waiting: null, full: false }), refresh: async () => undefined, adopt: () => undefined });
 
 export function useRuns() {
   return useContext(Ctx);
@@ -90,5 +93,7 @@ export function RunsProvider({ children, idleMs = 60_000 }: { children: ReactNod
 
   const runFor = useCallback((repo: string) => runs.find((r) => r.repo === repo && r.state === "running"), [runs]);
 
-  return <Ctx.Provider value={{ runs, start, stop, runFor, refresh, adopt }}>{children}</Ctx.Provider>;
+  const lineFor = useCallback((repo: string) => runLine(runs, repo), [runs]);
+
+  return <Ctx.Provider value={{ runs, start, stop, runFor, lineFor, refresh, adopt }}>{children}</Ctx.Provider>;
 }
