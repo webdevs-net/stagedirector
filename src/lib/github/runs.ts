@@ -49,7 +49,7 @@ function kindOf(action: string | null, config: ProjectConfig, stageId: string): 
   if (action === "rollback") return "undo";
   if (action === "clear-cache") return "clear-cache";
   if (action === "copy-live") return "copy-live";
-  if (action === "content-preview" || action === "content-apply") return action;
+  if (action === "content-preview" || action === "content-apply" || action === "preflight") return action;
   if (action === "deploy" || action === null) return config.stages.at(-1)?.id === stageId ? "put-live" : "update";
   return null; // pin/unpin are instant; no run window for them
 }
@@ -70,7 +70,7 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
   if (!stage) return null;
   const kind = kindOf(r.action, config, stage.id);
   if (!kind) return null;
-  const steps = kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : kind === "content-preview" ? ["Exporting staging's pages and posts", "Dry run on live (nothing changes)"] : kind === "content-apply" ? ["Checking the export is the one previewed", "Backing up rows on live", "Writing pages and posts to live", "Making sure the site still loads"] : undefined;
+  const steps = kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : kind === "preflight" ? ["Checking staging matches main", "Checking live and staging match", "Checking the backup"] : kind === "content-preview" ? ["Exporting staging's pages and posts", "Dry run on live (nothing changes)"] : kind === "content-apply" ? ["Checking the export is the one previewed", "Backing up rows on live", "Writing pages and posts to live", "Making sure the site still loads"] : undefined;
   const p = mapProgress(jobs ?? [], steps);
   const running = r.state === "running" || r.state === "queued";
   // A failed run that was refused before it changed anything is not a failure to undo (src/lib/refusal.ts).

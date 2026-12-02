@@ -52,5 +52,8 @@ tools:
   pushContent:
     preview: scripts/content-push.sh preview
     apply: scripts/content-push.sh apply
+  # Check before going live: read-only on both sites (staging = main, live server edits, plugin parity, backup age).
+  # See engine/contract.md "tools.preflight".
+  preflight: scripts/preflight.sh
 liveTodo:
   - Repeat any Divi page edits made on staging

@@ -36,6 +36,8 @@ export interface ProjectConfig {
     /** Push content (pages and posts) from staging to live: a preview (export + dry run) and an apply.
      *  Both run on the last stage; apply only by a code owner, on the export a passed preview showed. */
     pushContent?: { preview: string; apply: string };
+    /** Preflight: a read-only "would Put live work right now?" check on the last stage. Exit 0 = ready. */
+    preflight?: string;
   };
   liveTodo?: string[];        // manual steps to repeat after a live push
   checks?: CheckConfig[];     // shown in the review step and after each run
@@ -121,14 +123,14 @@ export interface ActivityEvent {
   id: string;
   at: string;
   actor: string;              // GitHub login, "auto", or "claude:<login>" for a session acting for a person
-  action: "push" | "approve" | "pin" | "unpin" | "undo" | "stop" | "request" | "decline" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "check";
+  action: "push" | "approve" | "pin" | "unpin" | "undo" | "stop" | "request" | "decline" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "preflight" | "check";
   stageId?: string;
   commit?: string;
   result?: RunState;
   note?: string;
   runId?: number;             // GitHub Actions run id, when the event is (or started) a workflow run
   /** On a "request": what the Claude session asks for. */
-  wants?: "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "approve";
+  wants?: "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "preflight" | "approve";
   /** On the event that answers a request (the push it led to, or a "decline"): the request's id. */
   answers?: string;
 }

@@ -40,6 +40,7 @@ export const projectConfigSchema = z
         syncCheck: z.string().min(1).optional(),
         copyLiveToStaging: z.string().min(1).optional(),
         snapshot: z.string().min(1).optional(),
+        preflight: z.string().min(1).optional(),
         pushContent: z.object({ preview: z.string().min(1), apply: z.string().min(1) }).strict().optional(),
       })
       .strict()

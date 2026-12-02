@@ -186,7 +186,7 @@ export async function startRun(repo: string, stageId: string, kind: mock.RunKind
   if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return { error: "Something is already running here" };
   // Apply needs the preview it applies; it has its own path (applyContent), never the generic one.
   if (kind === "content-apply") return { error: "Apply content from the Push content page, on the preview you looked at" };
-  const action = kind === "undo" ? "rollback" : kind === "clear-cache" ? "clear-cache" : kind === "snapshot" ? "snapshot" : kind === "copy-live" || kind === "content-preview" ? kind : "deploy";
+  const action = kind === "undo" ? "rollback" : kind === "clear-cache" ? "clear-cache" : kind === "snapshot" ? "snapshot" : kind === "copy-live" || kind === "content-preview" || kind === "preflight" ? kind : "deploy";
   const r = await gh.performAction(login, { repo, stageId, action, ...(commit && action === "deploy" ? { commit } : {}), ...(overwrite && kind === "update" ? { overwrite: true } : {}) });
   if (!r.ok) return { error: r.error };
   if (r.recordedAs === "request") return { error: "Saved as a request; a person needs to OK it" };

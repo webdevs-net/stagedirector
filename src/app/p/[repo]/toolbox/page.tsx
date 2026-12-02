@@ -12,6 +12,7 @@ const ICONS = {
   cache: svg(<><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 14h10l1-14" /></>),
   backup: svg(<><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" /><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></>),
   copy: svg(<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
+  check: svg(<><path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="9" /></>),
   push: svg(<><path d="M12 19V5" /><path d="M5 12l7-7 7 7" /></>),
   plugin: svg(<><path d="M9 3v4M15 3v4" /><path d="M6 7h12v4a6 6 0 0 1-12 0z" /><path d="M12 17v4" /></>),
 };
@@ -26,6 +27,7 @@ export default async function ToolboxPage({ params, searchParams }: PageProps) {
     { t: "Clear cache", d: "Show the newest version", on: !!p.config.tools?.clearCache, icon: ICONS.cache, kind: "clear-cache" as const },
     { t: "Save a backup", d: "Whole site, right now", on: site && !!p.config.tools?.snapshot, icon: ICONS.backup, kind: "snapshot" as const },
     { t: "Copy live to staging", d: "New posts and users, keeps staging edits", on: site && !!staging && !!p.config.tools?.copyLiveToStaging, icon: ICONS.copy, kind: "copy-live" as const, stageId: staging?.id },
+    { t: "Check before going live", d: "Staging = main, sites match, backup", on: site && !!p.config.tools?.preflight, icon: ICONS.check, kind: "preflight" as const },
     { t: "Update plugins", d: "Staging first, then live", on: p.config.kind?.startsWith("WordPress") ?? false, badge: 3, icon: ICONS.plugin },
   ].filter((x) => x.on);
 

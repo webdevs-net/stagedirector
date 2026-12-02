@@ -1,7 +1,7 @@
 import type { Approval, ProjectConfig, Role, StageConfig } from "@/lib/types";
 import { isBot, previewProblem, type PreviewRef } from "@/lib/contentPush";
 
-export type StageAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "stop" | "approve";
+export type StageAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "preflight" | "stop" | "approve";
 
 export type Decision =
   | { allowed: true; recordAs: "action" | "request" }
@@ -86,6 +86,15 @@ export function decide(req: ActionRequest): Decision {
     if (req.pinned) return { allowed: false, reason: `${stage.name} is pinned. Unpin it first.` };
     const why = previewProblem(req.preview, stage.id, req.now);
     if (why) return { allowed: false, reason: why };
+    return { allowed: true, recordAs: "action" };
+  }
+  // Preflight only reads (both sites): "would Put live work right now?". It runs in the last stage's
+  // environment, so a code owner starts it, like a content preview; a Claude session may ask.
+  if (req.action === "preflight") {
+    if (!req.config.tools?.preflight) return { allowed: false, reason: "this project has no preflight command (tools.preflight)" };
+    if (found.index !== req.config.stages.length - 1) return { allowed: false, reason: `Preflight checks the last stage, not ${stage.name}` };
+    if (claude) return { allowed: true, recordAs: "request" };
+    if (req.role !== "code-owner") return { allowed: false, reason: `only a code owner can run things on ${stage.name}` };
     return { allowed: true, recordAs: "action" };
   }
   // Preview only reads live (a dry run) and writes an export file on the host. It runs in live's

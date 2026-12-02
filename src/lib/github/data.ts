@@ -185,6 +185,7 @@ const RUN_ACTIONS: Record<Exclude<StageAction, "approve" | "stop">, RunAction> =
   "copy-live": "copy-live",
   "content-preview": "content-preview",
   "content-apply": "content-apply",
+  preflight: "preflight",
 };
 const EVENT_ACTION: Record<StageAction, ActivityEvent["action"]> = {
   deploy: "push",
@@ -196,6 +197,7 @@ const EVENT_ACTION: Record<StageAction, ActivityEvent["action"]> = {
   "copy-live": "copy-live",
   "content-preview": "content-preview",
   "content-apply": "content-apply",
+  preflight: "preflight",
   stop: "stop",
   approve: "approve",
 };
@@ -313,7 +315,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   let commit = input.commit ?? stages[idx].commit;
   // A backup, a cache clear or a copy of live content does not move code, so it needs no record of what is on the stage:
   // the workflow only wants a commit to check out its scripts. Use the source branch's tip.
-  if (!commit && (input.action === "snapshot" || input.action === "clear-cache" || input.action === "copy-live" || input.action === "content-preview")) {
+  if (!commit && (input.action === "snapshot" || input.action === "clear-cache" || input.action === "copy-live" || input.action === "content-preview" || input.action === "preflight")) {
     commit = (await gh.rest.repos.getBranch({ ...splitRepo(input.repo), branch: config.branch })).data.commit.sha;
   }
   if (!commit) return { ok: false, status: 400, error: "nothing on that stage yet" };
