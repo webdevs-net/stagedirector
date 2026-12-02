@@ -7,7 +7,7 @@ import { Button } from "./ui";
 import { useRuns } from "./runs/RunsProvider";
 
 /** Preview (anyone who may change the project) and Apply (a code owner, on the preview shown). */
-export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote }: { repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null }) {
+export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes }: { repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number }) {
   const { start, runFor } = useRuns();
   const router = useRouter();
   const busy = !!runFor(repo);
@@ -53,14 +53,14 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {!sureLive ? (
-          <Button tone="teal" disabled={!canApply || busy || working} onClick={() => setSureLive(true)}>3. Put live with this content</Button>
+          <Button tone="teal" disabled={!canApply || busy || working || changes === 0} onClick={() => setSureLive(true)}>3. Put live with this content</Button>
         ) : (
           <>
             <Button tone="red" disabled={busy || working} onClick={putLive}>Yes, put the approved update live, then write run #{previewRun}</Button>
             <Button onClick={() => setSureLive(false)}>Cancel</Button>
           </>
         )}
-        <span className="text-[15px] text-muted">One run: the go-live check, the code, then this content. Needs the approved update.</span>
+        <span className="text-[15px] text-muted">{changes === 0 ? "This preview changes no pages or posts, so there is no content to put live. Use Put live for the code." : "One run: the go-live check, then the code and this content. Each step that has nothing to do is skipped. Needs the approved update."}</span>
       </div>
       {applyNote ? <p className="text-[15px] text-muted">{applyNote}</p> : null}
       {error ? <p role="alert" className="text-[15px] font-medium text-amber-ink">{error}</p> : null}
