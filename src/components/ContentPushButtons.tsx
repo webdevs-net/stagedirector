@@ -1,0 +1,48 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { applyContentAction } from "@/app/actions";
+import { Button } from "./ui";
+import { useRuns } from "./runs/RunsProvider";
+
+/** Preview (anyone who may change the project) and Apply (a code owner, on the preview shown). */
+export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote }: { repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null }) {
+  const { start, runFor } = useRuns();
+  const router = useRouter();
+  const busy = !!runFor(repo);
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const [sure, setSure] = useState(false);
+
+  const preview = async () => {
+    setError(null); setWorking(true);
+    try { setError(await start(repo, stageId, "content-preview")); } catch { setError("Could not start it. Try again."); } finally { setWorking(false); }
+  };
+  const apply = async () => {
+    if (!previewRun) return;
+    setError(null); setWorking(true);
+    try {
+      const r = await applyContentAction(repo, stageId, previewRun);
+      if ("error" in r) setError(r.error); else router.refresh();
+    } catch { setError("Could not start it. Try again."); } finally { setWorking(false); setSure(false); }
+  };
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button tone="blue" disabled={busy || working} onClick={preview}>1. Preview</Button>
+        {!sure ? (
+          <Button tone="teal" disabled={!canApply || busy || working} onClick={() => setSure(true)}>2. Apply this preview</Button>
+        ) : (
+          <>
+            <Button tone="red" disabled={busy || working} onClick={apply}>Yes, write run #{previewRun} to live</Button>
+            <Button onClick={() => setSure(false)}>Cancel</Button>
+          </>
+        )}
+      </div>
+      {applyNote ? <p className="text-[15px] text-muted">{applyNote}</p> : null}
+      {error ? <p role="alert" className="text-[15px] font-medium text-amber-ink">{error}</p> : null}
+    </div>
+  );
+}

@@ -6,7 +6,7 @@ import type { ActivityEvent } from "@/lib/types";
 import { isRefusedNote } from "@/lib/refusal";
 import { resultDot } from "@/lib/runResult";
 
-const ACTIONS: ActivityEvent["action"][] = ["push", "approve", "undo", "stop", "pin", "unpin", "request", "decline", "clear-cache", "snapshot", "copy-live", "check"];
+const ACTIONS: ActivityEvent["action"][] = ["push", "approve", "undo", "stop", "pin", "unpin", "request", "decline", "clear-cache", "snapshot", "copy-live", "content-preview", "content-apply", "check"];
 const RESULTS = ["passed", "failed", "stopped", "undone", "queued", "running"];
 const PAGE = 100;
 

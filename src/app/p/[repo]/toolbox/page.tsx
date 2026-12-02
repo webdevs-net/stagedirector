@@ -12,6 +12,7 @@ const ICONS = {
   cache: svg(<><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 14h10l1-14" /></>),
   backup: svg(<><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" /><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></>),
   copy: svg(<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
+  push: svg(<><path d="M12 19V5" /><path d="M5 12l7-7 7 7" /></>),
   plugin: svg(<><path d="M9 3v4M15 3v4" /><path d="M6 7h12v4a6 6 0 0 1-12 0z" /><path d="M12 17v4" /></>),
 };
 
@@ -39,6 +40,12 @@ export default async function ToolboxPage({ params, searchParams }: PageProps) {
           {tiles.map((x) => (
             <ToolTile key={x.t} repo={p.repo} stageId={("stageId" in x && x.stageId) || p.config.stages[p.config.stages.length - 1].id} kind={x.kind} title={x.t} detail={x.d} icon={x.icon} badge={x.badge} />
           ))}
+          {site && p.config.tools?.pushContent ? (
+            <Link href={`${base}/content${q}`} className="flex min-h-[140px] flex-col items-start justify-between gap-3 rounded-xl bg-card p-5 text-left no-underline border border-line hover:bg-blue-soft">
+              <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-soft text-blue-fg">{ICONS.push}</span>
+              <span className="flex flex-col"><span className="text-lg font-semibold">Push content to live</span><span className="text-[15px] text-muted">Pages and posts: preview, then a code owner applies</span></span>
+            </Link>
+          ) : null}
         </div>
       </section>
 

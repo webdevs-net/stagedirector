@@ -2,6 +2,8 @@
 
 ## Shared type changes (src/lib/types.ts)
 
+- 2026-12-01 (push content): `ProjectConfig.tools.pushContent?: { preview; apply }`; `ActivityEvent.action` and `wants` gain `"content-preview"` and `"content-apply"`.
+
 - 2026-12-01 (copy live): `ActivityEvent.action` and `ActivityRequest.wants` gain `"copy-live"` (Copy live to staging tile, `tools.copyLiveToStaging`).
 - 2026-11-23 — Apps (Loquio): `ProjectConfig.type?: "site" | "app"` (wording, site-only tools hidden),
   `ProjectConfig.host?: "none"` (workflow loads no SSH key, joins no tailnet), `ProjectConfig.timeoutMinutes?`

@@ -14,7 +14,7 @@ import { summarize, summariesEnabled } from "./summary";
 //    ref = commit, payload { stagedirector: 1, actor, outOfSync?: string[] },
 //    and sets its status to success / failure.
 
-export type RunAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live";
+export type RunAction = "deploy" | "rollback" | "pin" | "unpin" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply";
 
 export async function readFile(gh: Octokit, repo: string, path: string, ref?: string): Promise<string | null> {
   // Page views read the default branch from the local copy (no API). Actions (and refs) ask GitHub.
@@ -452,9 +452,12 @@ export async function startRun(
   gh: Octokit,
   repo: string,
   branch: string,
-  inputs: { stage: string; commit: string; action: RunAction; requestedBy: string; gateRunner?: "github" | "self-hosted" },
+  inputs: { stage: string; commit: string; action: RunAction; requestedBy: string; gateRunner?: "github" | "self-hosted"; previewRun?: number },
 ): Promise<void> {
   const base: Record<string, string> = { stage: inputs.stage, commit: inputs.commit, action: inputs.action, requested_by: inputs.requestedBy };
+  // content-apply names the preview run it applies (the workflow checks it again). Only sent for that action,
+  // so projects whose workflow predates the input keep working for everything else.
+  if (inputs.previewRun) base.preview_run = String(inputs.previewRun);
   // Local first: "Check rules" runs on the project's own runner (sd-gate) unless the project
   // opts in to GitHub's machines with gateRunner: github.
   const sent = { ...base, gate_runner: inputs.gateRunner ?? "self-hosted" };
