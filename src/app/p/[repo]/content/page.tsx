@@ -36,6 +36,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
             previewRun={found?.ref.runId ?? null}
             canApply={isOwner && !problem}
             applyNote={!isOwner ? "Only a code owner can apply." : problem}
+            changes={found ? (found.preview.counts.update ?? 0) + (found.preview.counts.create ?? 0) : 0}
           />
 
           {found ? (

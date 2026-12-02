@@ -231,6 +231,12 @@ Two additions to a deploy on the **last** stage, so a go-live is one run:
   `content-apply`). **The code stays live whatever happens to the content:** a refused or failed apply ends the run
   as failed with the backup path in the summary, and nothing rolls the code back.
 
+**Only what there is to do.** A step with nothing to do is skipped and the summary says so: the code step when the
+stage already has the commit (the deploy command prints "Nothing to deploy"; the cache is not cleared); the content
+step when the preview would change no pages or posts (`update=0 create=0` in its annotation; no backup, no write);
+data steps run once per site, so only new ones run. The dashboard disables **Put live with this content** for a
+preview that changes nothing.
+
 Order of one run: go-live check, backup and code, settings and data steps (the deploy command), smoke test, content
 apply, cache clear, smoke test.
 

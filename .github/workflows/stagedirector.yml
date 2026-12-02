@@ -96,6 +96,7 @@ jobs:
       overwrite: ${{ steps.gate.outputs.overwrite }}
       content_export: ${{ steps.gate.outputs.content_export }}
       content_sha: ${{ steps.gate.outputs.content_sha }}
+      content_changes: ${{ steps.gate.outputs.content_changes }}
       preview_run: ${{ steps.gate.outputs.preview_run }}
     steps:
       - name: Check out default branch (policy source)
@@ -270,7 +271,7 @@ jobs:
           # the apply command checks the file's sha before writing anything.
           # Put live (deploy on the last stage) may carry the same: "Put live with this content" applies that
           # preview's export right after the code, in the same run (engine/contract.md "Put live with content").
-          CONTENT_EXPORT=""; CONTENT_SHA=""; PREVIEW_RUN=""
+          CONTENT_EXPORT=""; CONTENT_SHA=""; PREVIEW_RUN=""; CONTENT_CHANGES=0
           if [ "$ACTION" = deploy ] && [ -n "${IN_PREVIEW_RUN:-}" ]; then
             [ "$IS_LAST" = true ] || fail "Only Put live on the last stage can carry content, not '$STAGE'."
             [ -n "$(jq -r '.tools.pushContent.apply // empty' "$CFG")" ] || fail "No tools.pushContent.apply command in stagedirector.yml."
@@ -299,6 +300,9 @@ jobs:
             CONTENT_EXPORT="$(sed -n 's/.*export=\([A-Za-z0-9._~\/@+-]*\).*/\1/p' <<<"$NOTE")"
             CONTENT_SHA="$(sed -n 's/.*sha=\([0-9a-f]\{64\}\).*/\1/p' <<<"$NOTE")"
             [ -n "$CONTENT_EXPORT" ] && [ -n "$CONTENT_SHA" ] || fail "Preview run $PREVIEW_RUN recorded no export. Run a preview again."
+            # How many pages and posts the preview would change (update=N create=M in its annotation). Put live
+            # skips the content step when that is 0: no backup, no write, nothing to check.
+            CONTENT_CHANGES="$(( $(sed -n 's/.*[ ]update=\([0-9]*\).*/\1/p' <<<"$NOTE" | head -1 | grep . || echo 0) + $(sed -n 's/.*[ ]create=\([0-9]*\).*/\1/p' <<<"$NOTE" | head -1 | grep . || echo 0) ))"
             echo "- Applies preview run $PREVIEW_RUN: \`$CONTENT_EXPORT\` (sha256 ${CONTENT_SHA:0:12}…), approved by $ACTOR" >> "$GITHUB_STEP_SUMMARY"
             # A plain Apply is approved by whoever presses it; Put live keeps the commit's own approval.
             if [ "$ACTION" = content-apply ]; then APPROVED_BY="$ACTOR"; APPROVED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; fi
@@ -368,6 +372,7 @@ jobs:
           out overwrite "$OVERWRITE"
           out content_export "$CONTENT_EXPORT"
           out content_sha "$CONTENT_SHA"
+          out content_changes "$CONTENT_CHANGES"
           out preview_run "$PREVIEW_RUN"
           {
             echo "### Rules passed"
@@ -401,6 +406,7 @@ jobs:
       OVERWRITE: ${{ needs.gate.outputs.overwrite }}
       CONTENT_EXPORT: ${{ needs.gate.outputs.content_export }}
       CONTENT_SHA: ${{ needs.gate.outputs.content_sha }}
+      CONTENT_CHANGES: ${{ needs.gate.outputs.content_changes }}
       PREVIEW_RUN: ${{ needs.gate.outputs.preview_run }}
       ACTOR: ${{ github.actor }}
       TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -772,10 +778,17 @@ jobs:
               echo "::error title=Deploy refused::${MSG//%/%25}"
               say "Deploy command refused (exit 2). Nothing on $STAGE changed."; exit 1
             fi
+            # Only do what there is to do. The deploy command says "Nothing to deploy" when the stage already
+            # has this commit's files, settings and data steps; the cache then needs no clearing.
+            if grep -q 'Nothing to deploy' "$LOG"; then CODE_STEP="already on $STAGE, skipped"; else CODE_STEP="deployed"; fi
             if [ "$RC" -eq 0 ] && smoke; then
               set_status "$DEP_ID" success "Deployed by ${REQUESTED_BY} backup=${BACKUP:-none}"
-              clear_cache
-              say "Deployed ${COMMIT:0:7} to $STAGE."
+              [ "$CODE_STEP" = deployed ] && clear_cache
+              say "Code: ${COMMIT:0:7} $CODE_STEP on $STAGE."
+              if [ -n "$CONTENT_EXPORT" ] && [ "${CONTENT_CHANGES:-0}" = 0 ]; then
+                say "Content: the preview has no pages or posts to change, skipped (no backup needed, nothing written)."
+                CONTENT_EXPORT=""
+              fi
               if [ -n "$CONTENT_EXPORT" ]; then
                 # Same run, after the code: the pages and posts the preview showed. The code stays live
                 # whatever happens here; a failed apply says how to restore the rows it touched.
