@@ -20,7 +20,7 @@ export const CONTENT_KIND_LABEL: Record<ContentKind, string> = {
   update: "Will be updated on live",
   create: "Will be created on live",
   "newer-here": "Skipped: changed on live after staging",
-  "type-clash": "Skipped: same id, different type",
+  "type-clash": "Same id, different type: would change what live shows (tick to apply)",
   "only-here": "Only on live (left alone)",
   "missing-upload": "Uploads staging uses that live lacks",
 };
@@ -99,3 +99,36 @@ export function previewProblem(p: PreviewRef | null | undefined, stageId: string
 
 /** Bots and the dashboard's own identities: never a person pressing Apply. */
 export const isBot = (actor: string) => /\[bot\]$/i.test(actor) || actor === "auto" || actor === "github-actions";
+
+/** Kinds a person can tick: rows Apply would write. Type clashes are never written unless ticked. */
+export const SELECTABLE_KINDS: ContentKind[] = ["update", "create", "type-clash"];
+const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
+export const MAX_CONTENT_IDS = 5000;
+
+/** Ticked by default: every update and create. Type clashes start unticked. */
+export function defaultSelection(items: ContentItem[]): string[] {
+  return items.filter((i) => i.kind === "update" || i.kind === "create").map((i) => i.id);
+}
+
+/**
+ * The ids to send with an apply. Empty string = "no selection": the apply command then does what it always did
+ * (every update and create, no type clash). Sent only when it differs from that default.
+ * Throws a plain sentence when an id is not a row of the preview or the list is unusable.
+ */
+export function contentIdsToSend(selected: string[], items: ContentItem[]): string {
+  const ids = [...new Set(selected)];
+  if (!ids.length) throw new Error("Tick at least one row to apply");
+  if (ids.length > MAX_CONTENT_IDS) throw new Error(`Too many rows ticked (over ${MAX_CONTENT_IDS}); apply in parts`);
+  const known = new Set(items.filter((i) => SELECTABLE_KINDS.includes(i.kind)).map((i) => i.id));
+  const bad = ids.find((id) => !ID_OK.test(id) || !known.has(id));
+  if (bad) throw new Error(`Row ${bad} is not in the preview; run a new preview`);
+  const def = defaultSelection(items);
+  const same = ids.length === def.length && def.every((d) => ids.includes(d));
+  return same ? "" : ids.join(",");
+}
+
+/** Ids of the chosen rows that are type clashes (the apply command opts in to these, nothing else). */
+export function clashIds(ids: string[], items: ContentItem[]): string[] {
+  const clash = new Set(items.filter((i) => i.kind === "type-clash").map((i) => i.id));
+  return ids.filter((id) => clash.has(id));
+}

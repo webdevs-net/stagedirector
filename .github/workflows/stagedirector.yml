@@ -64,6 +64,10 @@ on:
         description: content-apply only. Id of the content-preview run whose export a code owner applies
         required: false
         type: string
+      content_ids:
+        description: content-apply / Put live with content. Comma-separated ids of the preview rows to write (a subset of the preview's update, create and type-clash rows). Empty = every update and create, no type clash
+        required: false
+        type: string
 
 jobs:
   gate:
@@ -97,6 +101,8 @@ jobs:
       content_export: ${{ steps.gate.outputs.content_export }}
       content_sha: ${{ steps.gate.outputs.content_sha }}
       content_changes: ${{ steps.gate.outputs.content_changes }}
+      content_ids: ${{ steps.gate.outputs.content_ids }}
+      content_clash_ids: ${{ steps.gate.outputs.content_clash_ids }}
       preview_run: ${{ steps.gate.outputs.preview_run }}
     steps:
       - name: Check out default branch (policy source)
@@ -123,6 +129,7 @@ jobs:
           IN_ACTION: ${{ inputs.action }}
           IN_REQUESTED_BY: ${{ inputs.requested_by }}
           IN_PREVIEW_RUN: ${{ inputs.preview_run }}
+          IN_CONTENT_IDS: ${{ inputs.content_ids }}
         run: |
           set -euo pipefail
           fail() { echo "::error title=Stage Director refused::$*"; printf '### Refused\n\n%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
@@ -271,7 +278,7 @@ jobs:
           # the apply command checks the file's sha before writing anything.
           # Put live (deploy on the last stage) may carry the same: "Put live with this content" applies that
           # preview's export right after the code, in the same run (engine/contract.md "Put live with content").
-          CONTENT_EXPORT=""; CONTENT_SHA=""; PREVIEW_RUN=""; CONTENT_CHANGES=0
+          CONTENT_EXPORT=""; CONTENT_SHA=""; PREVIEW_RUN=""; CONTENT_CHANGES=0; CONTENT_IDS=""; CONTENT_CLASH_IDS=""
           if [ "$ACTION" = deploy ] && [ -n "${IN_PREVIEW_RUN:-}" ]; then
             [ "$IS_LAST" = true ] || fail "Only Put live on the last stage can carry content, not '$STAGE'."
             [ -n "$(jq -r '.tools.pushContent.apply // empty' "$CFG")" ] || fail "No tools.pushContent.apply command in stagedirector.yml."
@@ -303,6 +310,22 @@ jobs:
             # How many pages and posts the preview would change (update=N create=M in its annotation). Put live
             # skips the content step when that is 0: no backup, no write, nothing to check.
             CONTENT_CHANGES="$(( $(sed -n 's/.*[ ]update=\([0-9]*\).*/\1/p' <<<"$NOTE" | head -1 | grep . || echo 0) + $(sed -n 's/.*[ ]create=\([0-9]*\).*/\1/p' <<<"$NOTE" | head -1 | grep . || echo 0) ))"
+            # The rows the owner ticked (engine/contract.md): each must be a selectable row (update, create or
+            # type-clash) of THAT preview, taken from its annotation. Anything else refuses before any write.
+            if [ -n "${IN_CONTENT_IDS:-}" ]; then
+              [[ "$IN_CONTENT_IDS" =~ ^[A-Za-z0-9_-]{1,40}(,[A-Za-z0-9_-]{1,40}){0,4999}$ ]] || fail "The ticked rows are not a list of ids."
+              PV_IDS=",$(sed -n 's/.*[ ]ids=\([A-Za-z0-9_,-]*\).*/\1/p' <<<"$NOTE" | head -1),"
+              PV_CLASH=",$(sed -n 's/.*[ ]clash=\([A-Za-z0-9_,-]*\).*/\1/p' <<<"$NOTE" | head -1),"
+              [ "$PV_IDS" != ",," ] || fail "Preview run $PREVIEW_RUN does not list its rows, so a selection cannot be checked. Run a preview again."
+              N=0
+              for id in ${IN_CONTENT_IDS//,/ }; do
+                case "$PV_IDS" in *",$id,"*) ;; *) fail "Row $id is not in preview run $PREVIEW_RUN." ;; esac
+                case "$PV_CLASH" in *",$id,"*) CONTENT_CLASH_IDS="${CONTENT_CLASH_IDS:+$CONTENT_CLASH_IDS,}$id" ;; esac
+                N=$((N+1))
+              done
+              CONTENT_IDS="$IN_CONTENT_IDS"; CONTENT_CHANGES="$N"
+              echo "- Ticked rows: $N (of which type clashes: $(tr ',' '\n' <<<"${CONTENT_CLASH_IDS:-}" | grep -c . || true))" >> "$GITHUB_STEP_SUMMARY"
+            fi
             echo "- Applies preview run $PREVIEW_RUN: \`$CONTENT_EXPORT\` (sha256 ${CONTENT_SHA:0:12}…), approved by $ACTOR" >> "$GITHUB_STEP_SUMMARY"
             # A plain Apply is approved by whoever presses it; Put live keeps the commit's own approval.
             if [ "$ACTION" = content-apply ]; then APPROVED_BY="$ACTOR"; APPROVED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; fi
@@ -373,6 +396,8 @@ jobs:
           out content_export "$CONTENT_EXPORT"
           out content_sha "$CONTENT_SHA"
           out content_changes "$CONTENT_CHANGES"
+          out content_ids "$CONTENT_IDS"
+          out content_clash_ids "$CONTENT_CLASH_IDS"
           out preview_run "$PREVIEW_RUN"
           {
             echo "### Rules passed"
@@ -407,6 +432,8 @@ jobs:
       CONTENT_EXPORT: ${{ needs.gate.outputs.content_export }}
       CONTENT_SHA: ${{ needs.gate.outputs.content_sha }}
       CONTENT_CHANGES: ${{ needs.gate.outputs.content_changes }}
+      CONTENT_IDS: ${{ needs.gate.outputs.content_ids }}
+      CONTENT_CLASH_IDS: ${{ needs.gate.outputs.content_clash_ids }}
       PREVIEW_RUN: ${{ needs.gate.outputs.preview_run }}
       ACTOR: ${{ github.actor }}
       TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -566,11 +593,11 @@ jobs:
           CONTENT_APPLY_CMD="$(jq -r '.pushContent.apply // empty' <<<"$TOOLS_JSON")"
           PREFLIGHT_CMD="$(jq -r '.preflight // empty' <<<"$TOOLS_JSON")"
           apply_content() { # apply_content: write the previewed export to this stage. Sets RC, BACKUP, COUNTS, REC.
-            export STAGEDIRECTOR_CONTENT_EXPORT="$CONTENT_EXPORT" STAGEDIRECTOR_CONTENT_SHA="$CONTENT_SHA" STAGEDIRECTOR_PREVIEW_RUN="$PREVIEW_RUN"
+            export STAGEDIRECTOR_CONTENT_EXPORT="$CONTENT_EXPORT" STAGEDIRECTOR_CONTENT_SHA="$CONTENT_SHA" STAGEDIRECTOR_PREVIEW_RUN="$PREVIEW_RUN" STAGEDIRECTOR_CONTENT_IDS="$CONTENT_IDS" STAGEDIRECTOR_CONTENT_CLASH_IDS="$CONTENT_CLASH_IDS"
             run_cmd content-apply "$(fill "$CONTENT_APPLY_CMD" "")"; RC=$?
             BACKUP="$( { grep -oE '^STAGEDIRECTOR_BACKUP=[A-Za-z0-9._~/@:+-]+' "$LOG" || true; } | tail -1 | cut -d= -f2-)"
             COUNTS="$( { grep -E '^STAGEDIRECTOR_CONTENT_COUNTS=' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -cd 'A-Za-z0-9=_ -' | cut -c1-300)"
-            REC="preview run $PREVIEW_RUN, export $CONTENT_EXPORT (sha256 ${CONTENT_SHA:0:12}), backup ${BACKUP:-none}, ${COUNTS:-no counts}, approved by $APPROVED_BY, requested by $REQUESTED_BY"
+            REC="preview run $PREVIEW_RUN, export $CONTENT_EXPORT (sha256 ${CONTENT_SHA:0:12}), backup ${BACKUP:-none}, ${COUNTS:-no counts}, approved by $APPROVED_BY, requested by $REQUESTED_BY${CONTENT_IDS:+, ticked rows: $CONTENT_IDS}"
           }
           export STAGEDIRECTOR=1 STAGEDIRECTOR_STAGE="$STAGE" STAGEDIRECTOR_COMMIT="$COMMIT" \
                  STAGEDIRECTOR_ACTOR="$ACTOR" STAGEDIRECTOR_REQUESTED_BY="$REQUESTED_BY" STAGEDIRECTOR_RUN_URL="$RUN_URL" \
@@ -685,8 +712,12 @@ jobs:
             SHA="$( { grep -oE '^STAGEDIRECTOR_CONTENT_SHA=[0-9a-f]{64}$' "$LOG" || true; } | tail -1 | cut -d= -f2)"
             if [ "$RC" -ne 0 ] || [ -z "$EXP" ] || [ -z "$SHA" ]; then say "Content preview FAILED (exit $RC)${EXP:+; export $EXP}. Nothing on $STAGE changed."; exit 1; fi
             COUNTS="$(grep -oE '^STAGEDIRECTOR_CONTENT_ITEM=[a-z-]+' "$LOG" | cut -d= -f2 | sort | uniq -c | awk '{printf "%s=%s ", $2, $1}')"
-            # The gate of a later content-apply reads this annotation (title and export=/sha= are the contract).
-            echo "::notice title=Content preview::export=$EXP sha=$SHA ${COUNTS}"
+            # The rows a person may tick: update, create and type-clash ids (clash= is the type-clash subset).
+            ROWS="$( { grep -E "^STAGEDIRECTOR_CONTENT_ITEM=(update|create|type-clash)"$'\t' "$LOG" || true; } | awk -F'\t' '{k=$1; sub(/^STAGEDIRECTOR_CONTENT_ITEM=/,"",k); if ($2 ~ /^[A-Za-z0-9_-]+$/ && length($2) <= 40) print k"\t"$2}')"
+            IDS="$(cut -f2 <<<"$ROWS" | grep . | paste -sd, - || true)"
+            CLASH="$(awk -F'\t' '$1=="type-clash"{print $2}' <<<"$ROWS" | paste -sd, - || true)"
+            # The gate of a later content-apply reads this annotation (title and export=/sha=/ids=/clash= are the contract).
+            echo "::notice title=Content preview::export=$EXP sha=$SHA ${COUNTS}ids=$IDS clash=$CLASH"
             say "Content preview ready (nothing on $STAGE changed): $COUNTS"
             say "Export: \`$EXP\` (sha256 $SHA). A code owner can now apply exactly this preview (run $GITHUB_RUN_ID)."
             exit 0

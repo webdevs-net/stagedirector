@@ -5,7 +5,9 @@ import { loadProject, type PageProps } from "@/components/load";
 import { ButtonLink, Chevron, Eyebrow, Page } from "@/components/ui";
 import { getActivity } from "@/lib/data";
 import type { ActivityEvent } from "@/lib/types";
+import { isRefusedNote } from "@/lib/refusal";
 import { resultDot, verbOf } from "@/lib/runResult";
+import { noteIsGateFailure, NOTHING_WRITTEN } from "@/lib/runFailure";
 
 
 function who(actor: string) {
@@ -65,7 +67,14 @@ export default async function HistoryPage({ params, searchParams }: PageProps) {
                 <Chevron />
               </summary>
               <div className="flex flex-col gap-3 px-5 pb-5">
-                <p className="text-soft">{e.note}</p>
+                {e.result === "failed" && !isRefusedNote(e.note) ? (
+                  <div role="alert" className="rounded-lg bg-red-soft px-4 py-3 text-[15px] text-red-fg">
+                    <p className="font-semibold">This run failed.</p>
+                    <p>{e.note && !e.note.startsWith("http") ? e.note : "GitHub gave no reason; the run's log has the detail."}</p>
+                    {noteIsGateFailure(e.note) ? <p className="font-medium">{NOTHING_WRITTEN}</p> : null}
+                    {e.runId ? <p><a className="underline" href={`https://github.com/${p.repo}/actions/runs/${e.runId}`} target="_blank" rel="noreferrer">Run #{e.runId} on GitHub</a></p> : null}
+                  </div>
+                ) : <p className="text-soft">{e.note}</p>}
                 <div className="flex flex-wrap gap-2.5">
                   {e.action === "push" && e.result === "passed" && (
                     <ActionButton act="run" repo={p.repo} stageId={e.stageId ?? "staging"} kind="undo" className="bg-amber-soft text-amber-ink">

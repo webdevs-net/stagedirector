@@ -53,6 +53,10 @@ on:
         description: content-apply only. The content-preview run whose export a code owner applies
         required: false
         type: string
+      content_ids:
+        description: content-apply only. Comma-separated ids of the preview rows to write (empty = every update and create)
+        required: false
+        type: string
 
 # The called workflow gets exactly these and no more.
 permissions:
@@ -63,6 +67,10 @@ permissions:
   # release workflow (`gh workflow run`) sets `actions: write`; no other project needs it, so the
   # token of a website's run cannot start or cancel workflows.
   actions: read
+  # The apply gate (Check rules) reads the check-run annotations of the preview run it applies
+  # (`gh api .../check-runs/<id>/annotations`); without this the gate fails with
+  # "Resource not accessible by integration (HTTP 403)" and nothing is written.
+  checks: read
 
 # One run at a time per project. A newer run waits; GitHub keeps only the newest
 # pending run per group, so a third run while one runs and one waits replaces the waiting one.
@@ -81,6 +89,7 @@ jobs:
       requested_by: ${{ inputs.requested_by }}
       gate_runner: ${{ inputs.gate_runner }}
       preview_run: ${{ inputs.preview_run }}
+      content_ids: ${{ inputs.content_ids }}
     # The stage environments' secrets (SSH key, Tailscale, basic auth, Cloudflare) stay in this
     # project's GitHub Environments; this hands them to the called jobs.
     secrets: inherit

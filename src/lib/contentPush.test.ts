@@ -32,3 +32,31 @@ describe("previewProblem", () => {
     expect(previewProblem(p, "live", Date.parse("2026-12-02T01:00:00Z"))).toMatch(/day old/);
   });
 });
+
+import { clashIds as _clashIds, contentIdsToSend as _send, defaultSelection as _def, type ContentItem as _Item } from "./contentPush";
+
+describe("choosing rows", () => {
+  const items: _Item[] = [
+    { kind: "update", id: "1", type: "post", title: "A" },
+    { kind: "create", id: "2", type: "post", title: "B" },
+    { kind: "type-clash", id: "9", type: "page", title: "C" },
+    { kind: "newer-here", id: "5", type: "post", title: "D" },
+  ];
+  it("ticks updates and creates by default, never a type clash", () => {
+    expect(_def(items)).toEqual(["1", "2"]);
+  });
+  it("sends nothing when the ticks are the default, so older commands keep working", () => {
+    expect(_send(["2", "1"], items)).toBe("");
+  });
+  it("sends the ids when they differ, a type clash included only when ticked", () => {
+    expect(_send(["1"], items)).toBe("1");
+    expect(_send(["1", "2", "9"], items)).toBe("1,2,9");
+    expect(_clashIds(["1", "9"], items)).toEqual(["9"]);
+  });
+  it("refuses nothing ticked, a row not in the preview, and a row that cannot be ticked", () => {
+    expect(() => _send([], items)).toThrow(/Tick at least one/);
+    expect(() => _send(["1", "77"], items)).toThrow(/not in the preview/);
+    expect(() => _send(["5"], items)).toThrow(/not in the preview/);
+    expect(() => _send(["1;rm"], items)).toThrow(/not in the preview/);
+  });
+});

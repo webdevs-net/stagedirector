@@ -14,7 +14,7 @@ import { refusalOfRun } from "./runs";
 import { refusalFromNote, refusalNote } from "@/lib/refusal";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
-import { parseContentPreview, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
+import { parseContentPreview, SELECTABLE_KINDS, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
 const FRESH_MS = 20_000;
@@ -127,8 +127,10 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
     note: r.url,
     runId: r.id,
   }));
-  // Pin/unpin/clear-cache runs are already logged by the dashboard record; keep runs for pushes and undos.
-  const runEvents = fromRuns.filter((e) => e.action === "push" || e.action === "undo");
+  // Pin/unpin/clear-cache runs are already logged by the dashboard record; keep runs for pushes, undos and
+  // content previews and applies (a failed apply used to leave no trace in History).
+  const HISTORY_RUNS = new Set<ActivityEvent["action"]>(["push", "undo", "content-preview", "content-apply"]);
+  const runEvents = fromRuns.filter((e) => HISTORY_RUNS.has(e.action));
   // Say why the newest failed runs failed (a few, and each run only once: finished runs never change).
   await Promise.all(
     runEvents.filter((e) => e.result === "failed" && e.runId).slice(0, 5).map(async (e) => {
@@ -136,16 +138,16 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
       if (why) e.note = why;
       // Refused before it changed anything (deploy command exit 2, pinned, no approval…): say so,
       // so History reads "update refused", not a failure. Work not in git keeps its own note (its banner reads it).
-      if (unsavedWorkOf(why)) return;
+      if (unsavedWorkOf(why) || e.action.startsWith("content-")) return; // a content run is never "refused" like a deploy
       // The workflow's "Deploy refused" annotation says it; older workflow copies only say it in the log.
       const refusal = refusalFromNote(why) ?? (await refusalOfRun(repo, e.runId!).catch(() => null));
       if (refusal) e.note = refusalNote(refusal);
     }),
   );
   // A dashboard push/undo record and its workflow run describe the same thing; keep the run (it has the result).
-  const key = (e: ActivityEvent) => `${e.action}|${e.stageId}|${e.commit}|${e.actor}`;
+  const key = (e: ActivityEvent) => `${e.action}|${e.stageId}|${e.action.startsWith("content-") ? "" : e.commit}|${e.actor}`;
   const runKeys = new Set(runEvents.map(key));
-  const kept = records.filter((e) => !((e.action === "push" || e.action === "undo") && runKeys.has(key(e))));
+  const kept = records.filter((e) => !(HISTORY_RUNS.has(e.action) && runKeys.has(key(e))));
   return [...kept, ...runEvents].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
@@ -169,6 +171,8 @@ export type ActionInput = {
   overwrite?: boolean;
   /** content-apply, or deploy on the last stage ("Put live with this content"): the preview run the person looked at. */
   previewRun?: number;
+  /** content-apply / Put live with content: the ticked rows, comma-separated ids ('' = every update and create). Checked against the preview here and again by the workflow's gate. */
+  contentIds?: string;
 };
 
 export type ActionResult =
@@ -252,6 +256,12 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
     if (withContent && found && input.commit && found.commit !== input.commit) {
       return { ok: false, status: 409, error: `The preview was made at ${found.commit.slice(0, 7)}, but Put live is for ${input.commit.slice(0, 7)}. Run a new preview.` };
     }
+  }
+
+  if (input.contentIds) {
+    const known = new Set((await getContentPreview(input.repo, input.stageId))?.preview.items.filter((i) => SELECTABLE_KINDS.includes(i.kind)).map((i) => i.id) ?? []);
+    const bad = input.contentIds.split(",").find((id) => !known.has(id));
+    if (bad || input.contentIds.length > 60_000) return { ok: false, status: 400, error: bad ? `Row ${bad} is not in the preview; run a new preview` : "Too many rows ticked" };
   }
 
   const decision = decide({
@@ -345,14 +355,15 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
       action: RUN_ACTIONS[input.action as keyof typeof RUN_ACTIONS],
       requestedBy: actor,
       gateRunner: config.gateRunner,
-      ...((input.action === "content-apply" || withContent) && preview ? { previewRun: preview.runId } : {}),
+      ...((input.action === "content-apply" || withContent) && preview ? { previewRun: preview.runId, ...(input.contentIds ? { contentIds: input.contentIds } : {}) } : {}),
     });
   } catch (e) {
     const why = startRunRefusal(e, input.repo, config.branch);
     if (why) return { ok: false, ...why };
+    if (e instanceof Error && /workflow file is too old to apply/.test(e.message)) return { ok: false, status: 409, error: e.message };
     throw e;
   }
-  const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})` : base.note;
+  const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})${input.contentIds ? `, ${input.contentIds.split(",").length} ticked rows` : ""}` : base.note;
   const event = await store.append(input.repo, { ...base, note, commit, action: EVENT_ACTION[input.action], result: "queued" });
   return { ok: true, recordedAs: "action", event };
 }

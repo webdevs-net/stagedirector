@@ -9,6 +9,7 @@ import { GatewayBusy } from "./gateway";
 import { waitingForRunner } from "./runners";
 import { readConfig, recentRuns, resolveRunStage, runFailureReason, runLog, type RunInfo } from "./repo";
 import { refusalFromLog, refusalFromNote, type Refusal } from "@/lib/refusal";
+import { failureFromLog, failureToShow, isGateJob, type RunFailure } from "@/lib/runFailure";
 
 // Live run progress from GitHub Actions. The browser polls every second while
 // something runs; answers are cached for a few seconds per repo so GitHub's
@@ -20,6 +21,8 @@ import { refusalFromLog, refusalFromNote, type Refusal } from "@/lib/refusal";
 const RUN_TTL = Number(process.env.STAGEDIRECTOR_RUN_TTL_MS) || 15_000;
 const CONFIG_TTL = 60_000;
 const KEEP_FINISHED = 60_000;
+/** A failed run stays listed longer, so the run window can still say why when nobody was looking. */
+const KEEP_FAILED = 15 * 60_000;
 
 const g = globalThis as unknown as {
   __sdGhRuns?: Map<string, { at: number; runs: ActiveRun[] }>;
@@ -92,10 +95,16 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
     state,
     ...(refused ? { refusedReason: refusal!.reason } : {}),
     finishedAt: running ? null : finishedAt ?? Date.now(),
+    ...(r.by ? { by: r.by } : {}),
     runId: r.id,
     url: r.url,
     ...(running && waitingForRunner(r.state, Date.parse(r.startedAt), jobs) ? { waitingForRunner: stage.runner ?? "a self-hosted runner" } : {}),
   };
+}
+
+async function whyFailed(gh: Octokit, repo: string, r: RunInfo, config: ProjectConfig): Promise<ActiveRun["failure"]> {
+  const f = await failureOfRun(gh, repo, r, config).catch(() => null);
+  return f ? { reason: f.reason, job: f.job, step: f.step, nothingWritten: f.nothingWritten } : undefined;
 }
 
 async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
@@ -111,9 +120,10 @@ async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
     for (const r of local) {
       const running = r.state === "running";
       const finishedAt = running ? null : Date.parse(r.updatedAt ?? r.startedAt);
-      if (!running && Date.now() - (finishedAt ?? 0) > KEEP_FINISHED) continue;
+      if (!running && Date.now() - (finishedAt ?? 0) > (r.state === "failed" ? KEEP_FAILED : KEEP_FINISHED)) continue;
       const a = toActiveRun(r, config, repo, null, finishedAt, r.state === "failed" ? await refusalOfRun(repo, r.id) : null);
       if (!a) continue;
+      if (a.state === "failed") a.failure = await whyFailed(gh, repo, r, config);
       if (running) {
         a.step = Math.min(r.step, a.steps.length - 1);
         a.progress = Math.round(((a.step + 0.5) / a.steps.length) * 100);
@@ -134,9 +144,10 @@ async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
   for (const r of recent) {
     const running = r.state === "running" || r.state === "queued";
     const finishedAt = running ? null : Date.parse(r.updatedAt ?? r.startedAt);
-    if (!running && Date.now() - (finishedAt ?? 0) > KEEP_FINISHED) continue;
+    if (!running && Date.now() - (finishedAt ?? 0) > (r.state === "failed" ? KEEP_FAILED : KEEP_FINISHED)) continue;
     const jobs = running ? await jobsOf(gh, repo, r.id).catch(() => null) : null;
     const a = toActiveRun(r, config, repo, jobs, finishedAt, r.state === "failed" ? await refusalOfRun(repo, r.id) : null);
+    if (a && a.state === "failed") a.failure = await whyFailed(gh, repo, r, config);
     if (a) out.push(a);
   }
   runCache.set(repo, { at: Date.now(), runs: out });
@@ -158,7 +169,7 @@ export async function activeRuns(): Promise<ActiveRun[]> {
 }
 
 /** Shows a "starting" run right away after a dispatch, until GitHub lists the real one. */
-export async function notePending(repo: string, stageId: string, kind: RunKind): Promise<ActiveRun | { error: string }> {
+export async function notePending(repo: string, stageId: string, kind: RunKind, by?: string): Promise<ActiveRun | { error: string }> {
   const gh = getOctokit();
   const config = gh ? await configOf(gh, repo) : null;
   const stage = config?.stages.find((s) => s.id === stageId);
@@ -179,6 +190,7 @@ export async function notePending(repo: string, stageId: string, kind: RunKind):
     progress: 1,
     state: "running",
     finishedAt: null,
+    ...(by ? { by } : {}),
     dispatchedAt: now,
   };
   pending.set(run.id, run);
@@ -240,4 +252,49 @@ export async function runLogLines(repo: string, runId: number, max = 300): Promi
     .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, ""))
     .filter((l) => l && !l.startsWith("##[debug]"));
   return lines.slice(-max);
+}
+
+const WHAT: Record<RunKind, string> = {
+  update: "update", "put-live": "put live", undo: "undo", "clear-cache": "cache clear", snapshot: "backup",
+  "copy-live": "copy live", "content-preview": "preview", "content-apply": "apply", preflight: "go-live check",
+};
+
+const failureMemo = new Map<number, RunFailure>();
+
+/**
+ * The newest finished run on this project, when it failed: why (the failing job's annotation, else the first
+ * error line of its log, else the failing step), the link, and whether the gate stopped it before any write.
+ * Null when the newest run passed, was stopped, or is still queued or running (never a failure). Each
+ * finished run is read once. Throws only when GitHub is held back, so the caller keeps its last answer.
+ */
+export async function latestFailure(repo: string): Promise<RunFailure | null> {
+  const gh = getOctokit();
+  if (!gh) return null;
+  const config = await configOf(gh, repo);
+  if (!config) return null;
+  const recent = (await recentRuns(gh, repo, 10)).filter((r) => r.action !== "pin" && r.action !== "unpin");
+  const r = failureToShow(recent);
+  if (!r) return null;
+  return failureOfRun(gh, repo, r, config);
+}
+
+/** Why one finished, failed run failed (read once per run). Null when it is not a run the dashboard shows. */
+export async function failureOfRun(gh: Octokit, repo: string, r: RunInfo, config: ProjectConfig): Promise<RunFailure | null> {
+  const known = failureMemo.get(r.id);
+  if (known) return known;
+  const stageId = resolveRunStage(config, r.stageId) ?? "";
+  const kind = kindOf(r.action, config, stageId);
+  if (!kind) return null;
+  const { data } = await gh.rest.actions.listJobsForWorkflowRun({ ...splitRepo(repo), run_id: r.id, per_page: 20 });
+  const job = data.jobs.find((j) => j.conclusion === "failure");
+  const step = job?.steps?.find((s) => s.conclusion === "failure")?.name ?? null;
+  let reason: string | null = null;
+  if (job) {
+    const notes = await gh.rest.checks.listAnnotations({ ...splitRepo(repo), check_run_id: job.id, per_page: 20 }).then((x) => x.data).catch(() => []);
+    reason = notes.find((a) => a.annotation_level === "failure" && a.message && !/^Process completed with exit code/.test(a.message))?.message?.split("\n")[0].slice(0, 400) ?? null;
+  }
+  if (!reason) reason = failureFromLog(await runLogLines(repo, r.id, 400));
+  const f: RunFailure = { runId: r.id, url: r.url, what: WHAT[kind], at: r.updatedAt ?? r.startedAt, job: job?.name ?? null, step, reason, nothingWritten: isGateJob(job?.name) };
+  failureMemo.set(r.id, f);
+  return f;
 }

@@ -9,11 +9,11 @@ const TONES: Record<Tone, string> = {
   amber: "bg-amber-soft text-amber-ink",
   plain: "bg-chip text-ink",
   white: "bg-card text-ink border border-line",
-  red: "bg-red-soft text-red-fg",
+  red: "bg-red text-white",
 };
 
 const base =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-semibold no-underline transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-100";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-semibold no-underline cursor-pointer transition-[opacity,filter] hover:brightness-110 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue disabled:cursor-not-allowed disabled:opacity-50 disabled:saturate-50 disabled:hover:brightness-100 disabled:active:brightness-100";
 
 export function ButtonLink({ href, tone = "white", className = "", children, external, title, "aria-label": ariaLabel }: { href: string; tone?: Tone; className?: string; children: ReactNode; external?: boolean; title?: string; "aria-label"?: string }) {
   if (external || href.startsWith("http")) {

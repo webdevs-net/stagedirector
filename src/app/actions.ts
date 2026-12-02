@@ -47,10 +47,10 @@ export async function refreshNowAction() {
 }
 
 /** Push content: Apply the preview the owner is looking at. Only a code owner, as a person (checked on the server and by the workflow). */
-export async function putLiveWithContentAction(repo: string, stageId: string, previewRun: number) {
-  return data.putLiveWithContent(repo, stageId, previewRun);
+export async function putLiveWithContentAction(repo: string, stageId: string, previewRun: number, contentIds = "") {
+  return data.putLiveWithContent(repo, stageId, previewRun, contentIds);
 }
 
-export async function applyContentAction(repo: string, stageId: string, previewRun: number) {
-  return data.applyContent(repo, stageId, previewRun);
+export async function applyContentAction(repo: string, stageId: string, previewRun: number, contentIds = "") {
+  return data.applyContent(repo, stageId, previewRun, contentIds);
 }

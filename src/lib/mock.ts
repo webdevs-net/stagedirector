@@ -306,10 +306,14 @@ export interface ActiveRun {
   /** For a refused run: the reason in the run's own words, when its log gives one. */
   refusedReason?: string | null;
   finishedAt: number | null;
+  /** Who started it (GitHub login, or "auto"); GitHub mode only. */
+  by?: string;
   /** GitHub Actions run id (GitHub mode only). */
   runId?: number;
   /** Link to the run on GitHub (GitHub mode only). */
   url?: string;
+  /** For a failed run: why, from the failed job (src/lib/runFailure.ts). */
+  failure?: { reason: string | null; job: string | null; step: string | null; nothingWritten: boolean };
   /** Set when the run has sat queued for minutes: the runner label it waits for (e.g. "ovh1"). */
   waitingForRunner?: string;
 }
