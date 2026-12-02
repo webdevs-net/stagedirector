@@ -86,7 +86,7 @@ describe("ticks stay enabled while busy", () => {
   const src = readFileSync(new URL("../components/ContentPushButtons.tsx", import.meta.url), "utf8");
   it("tick boxes and Tick all / Untick all have no disabled state at all", () => {
     expect(src).not.toMatch(/type="checkbox"[^>]*disabled/);
-    expect(src).not.toMatch(/Tick all[^<]*<\/Button>/.test(src) ? /$^/ : /disabled=\{[^}]*\}\s+onClick=\{\(\) => setKind/);
+    expect(src).not.toMatch(/disabled=\{[^}]*\}\s+onClick=\{\(\) => setKind/);
     expect(src).not.toMatch(/tickable/);
   });
   it("the three run buttons are not turned off by a running run", () => {
