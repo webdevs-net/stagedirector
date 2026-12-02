@@ -15,16 +15,16 @@ const TONES: Record<Tone, string> = {
 const base =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-semibold no-underline transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-100";
 
-export function ButtonLink({ href, tone = "white", className = "", children, external }: { href: string; tone?: Tone; className?: string; children: ReactNode; external?: boolean }) {
+export function ButtonLink({ href, tone = "white", className = "", children, external, title, "aria-label": ariaLabel }: { href: string; tone?: Tone; className?: string; children: ReactNode; external?: boolean; title?: string; "aria-label"?: string }) {
   if (external || href.startsWith("http")) {
     return (
-      <a href={href} target="_blank" rel="noreferrer" className={`${base} ${TONES[tone]} ${className}`}>
+      <a href={href} target="_blank" rel="noreferrer" title={title} aria-label={ariaLabel} className={`${base} ${TONES[tone]} ${className}`}>
         {children}
       </a>
     );
   }
   return (
-    <Link href={href} className={`${base} ${TONES[tone]} ${className}`}>
+    <Link href={href} title={title} aria-label={ariaLabel} className={`${base} ${TONES[tone]} ${className}`}>
       {children}
     </Link>
   );

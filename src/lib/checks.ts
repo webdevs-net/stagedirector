@@ -36,6 +36,7 @@ export async function runChecks(baseUrl: string, checks: CheckConfig[], isLast: 
   const results: CheckResult[] = [];
   for (const c of checks) {
     const problems: string[] = [];
+    const locked: string[] = [];
     for (const path of c.pages) {
       const url = new URL(path, baseUrl);
       const auth = authFor(url);
@@ -46,7 +47,7 @@ export async function runChecks(baseUrl: string, checks: CheckConfig[], isLast: 
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
         if (res.status === 401 && !isLast) {
-          problems.push(`${path} needs a password (set STAGEDIRECTOR_CHECK_AUTH to check inside)`);
+          locked.push(path);
           continue;
         }
         if (res.status < 200 || res.status > 299) {
@@ -60,11 +61,21 @@ export async function runChecks(baseUrl: string, checks: CheckConfig[], isLast: 
         problems.push(`${path} did not load (${(e as Error).name === "TimeoutError" ? "too slow" : "no answer"})`);
       }
     }
-    // A 401 on staging is not a failure, only a note.
-    const failures = problems.filter((p) => !p.includes("needs a password"));
-    results.push({ name: c.name, ok: failures.length === 0, detail: problems.length ? problems.join("; ") : `${c.pages.length} ${c.pages.length === 1 ? "page" : "pages"} fine` });
+    // A 401 on staging is not a failure: the page is behind the staging password, which Stage Director
+    // does not have (STAGEDIRECTOR_CHECK_AUTH). Say so once, in plain words.
+    const fine = c.pages.length - problems.length - locked.length;
+    const parts = [...problems];
+    if (locked.length) parts.push(`Couldn't open ${listPages(locked)}: the site asks for a password Stage Director doesn't have yet`);
+    const detail = parts.length ? parts.join(". ") + "." : `${fine} ${fine === 1 ? "page" : "pages"} fine`;
+    results.push({ name: c.name, ok: problems.length === 0, detail, ...(locked.length ? { locked } : {}) });
   }
   return results;
+}
+
+/** "/, /login/ and /contact/"; "the home page" for "/". */
+function listPages(paths: string[]): string {
+  const n = paths.map((p) => (p === "/" ? "the home page" : p));
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n[0];
 }
 
 export function summarizeResults(stageName: string, results: CheckResult[], when: "before" | "after"): string {

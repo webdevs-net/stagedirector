@@ -64,6 +64,8 @@ export interface CheckResult {
   name: string;
   ok: boolean;
   detail: string;             // plain words, e.g. "/login/ answered 500"
+  /** Pages it could not look at (staging password missing): not a failure, but not checked either. */
+  locked?: string[];
 }
 
 export type Role = "viewer" | "developer" | "code-owner";

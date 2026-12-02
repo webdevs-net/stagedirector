@@ -300,8 +300,13 @@ function plainSummary(body: string | null | undefined, title: string): string {
   const line = (body ?? "")
     .split(/\r?\n/)
     .map((l) => l.replace(/^#+\s*|^[-*]\s*/, "").trim())
-    .find((l) => l && !l.startsWith("<!--"));
+    .find((l) => l && !l.startsWith("<!--") && !looksTechnical(l));
   return (line ?? title).slice(0, 240);
+}
+
+/** A line meant for developers (file names, paths, code, markup): not a summary for the owner. */
+function looksTechnical(l: string): boolean {
+  return /`|~\/|<[a-z/]|\b[\w-]+\.(php|ts|tsx|js|sh|json|ya?ml|css|md|sql)\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|^\||^```/.test(l);
 }
 
 // Files of a merged PR do not change: remember them per PR + merge commit.
