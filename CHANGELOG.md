@@ -6,6 +6,8 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- Toolbox: the "Do something" tiles are three across from medium width up (3 + 2 with five tiles, 3 + 3 with six), two on small screens, one on phones; they were four across with the fifth alone on a second row.
+
 ## 0.6.0 - 2026-12-02
 
 Pushing pages and posts is now a guided, reversible step you can do from the Overview, and the dashboard stops locking you out while something runs. Highlights: push content with a tick on every row and a backup first; a Content card on the Overview with an automatic preview; presses queue behind a running run instead of greying out; failures show their reason in red; one-run "Put live with this content" with the go-live check. Projects must copy the regenerated `engine/workflow/stagedirector-full.yml` to get push content. Project, host and server names in the examples are now generic.
