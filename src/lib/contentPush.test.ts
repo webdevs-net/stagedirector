@@ -39,10 +39,10 @@ describe("choosing rows", () => {
   const items: _Item[] = [
     { kind: "update", id: "1", type: "post", title: "A" },
     { kind: "create", id: "2", type: "post", title: "B" },
-    { kind: "type-clash", id: "9", type: "page", title: "C" },
+    { kind: "unpublish", id: "9", type: "page", title: "C" },
     { kind: "newer-here", id: "5", type: "post", title: "D" },
   ];
-  it("ticks updates and creates by default, never a type clash", () => {
+  it("ticks updates and creates by default, never a row that unpublishes", () => {
     expect(_def(items)).toEqual(["1", "2"]);
   });
   it("sends nothing when the ticks are the default, so older commands keep working", () => {
@@ -58,5 +58,81 @@ describe("choosing rows", () => {
     expect(() => _send(["1", "77"], items)).toThrow(/not in the preview/);
     expect(() => _send(["5"], items)).toThrow(/not in the preview/);
     expect(() => _send(["1;rm"], items)).toThrow(/not in the preview/);
+  });
+});
+
+import { changeCount, parseApplyResult, previewState, writtenRows, type PreviewFacts } from "./contentPush";
+
+describe("row kinds", () => {
+  it("a would-unpublish row is a normal, tickable row", () => {
+    const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_ITEM=unpublish\t11\tpage\tOld page"]);
+    expect(p.items.map((i) => i.kind)).toEqual(["unpublish"]);
+    expect(changeCount(p.items)).toBe(1);
+  });
+  it("the old name type-clash (same id, other kind of content on live) is never tickable", () => {
+    const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_ITEM=type-clash\t73732\tpage\tThanksgiving Activities (here a flamingo_contact)"]);
+    expect(p.items[0].kind).toBe("mismatch");
+    expect(p.items[0].reason).toMatch(/different kind of content/);
+    expect(changeCount(p.items)).toBe(0);
+    expect(() => _send(["73732"], p.items)).toThrow(/not in the preview/);
+  });
+  it("only a genuine type mismatch cannot be applied, and carries its reason", () => {
+    const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_ITEM=mismatch\t5\tflamingo_contact\tForm entry\tThe id on live is a form entry, not a page."]);
+    expect(p.items[0]).toEqual({ kind: "mismatch", id: "5", type: "flamingo_contact", title: "Form entry", reason: "The id on live is a form entry, not a page." });
+    expect(changeCount(p.items)).toBe(0);
+    expect(() => _send(["5"], p.items)).toThrow(/not in the preview/);
+  });
+  it("an empty export says since when, instead of failing", () => {
+    const p = parseContentPreview(["STAGEDIRECTOR_CONTENT_EMPTY=2026-12-02T20:07:00Z"]);
+    expect(p.empty).toBe("2026-12-02T20:07:00Z");
+    expect(p.export).toBeNull();
+    expect(parseContentPreview(["STAGEDIRECTOR_CONTENT_EMPTY="]).empty).toBe("the last push");
+  });
+});
+
+describe("previewState", () => {
+  const now = Date.parse("2026-12-02T20:30:00Z");
+  const base: PreviewFacts = { running: false, liveCommit: "L1", stagingDeployedAt: "2026-12-02T19:00:00Z", preview: { passed: true, failed: false, at: "2026-12-02T20:00:00Z", commit: "L1", empty: null, applied: false } };
+  it("is ready for a fresh preview, empty when it found nothing", () => {
+    expect(previewState(base, now)).toBe("ready");
+    expect(previewState({ ...base, preview: { ...base.preview!, empty: "2026-12-02T19:50:00Z" } }, now)).toBe("empty");
+  });
+  it("is none without a preview, running while one runs", () => {
+    expect(previewState({ ...base, preview: null }, now)).toBe("none");
+    expect(previewState({ ...base, running: true }, now)).toBe("running");
+  });
+  it("is stale when staging was deployed after it, live moved on, a day passed, or it was used", () => {
+    expect(previewState({ ...base, stagingDeployedAt: "2026-12-02T20:10:00Z" }, now)).toBe("stale");
+    expect(previewState({ ...base, liveCommit: "L2" }, now)).toBe("stale");
+    expect(previewState(base, now + 25 * 3600_000)).toBe("stale");
+    expect(previewState({ ...base, preview: { ...base.preview!, applied: true } }, now)).toBe("stale");
+  });
+  it("does not retry a preview that failed after the last deploy, but does when a deploy came after it", () => {
+    const failed = { ...base, preview: { ...base.preview!, passed: false, failed: true } };
+    expect(previewState(failed, now)).toBe("failed");
+    expect(previewState({ ...failed, stagingDeployedAt: "2026-12-02T20:20:00Z" }, now)).toBe("stale");
+  });
+});
+
+describe("what an apply wrote", () => {
+  it("reads backup, counts and the ticked ids from the run log", () => {
+    const r = parseApplyResult(["STAGEDIRECTOR_BACKUP=/home/u/backups/b1.json", "STAGEDIRECTOR_CONTENT_COUNTS=update=2 create=1", "Content applied to Live: preview run 9, ticked rows: 1,3"]);
+    expect(r).toEqual({ backup: "/home/u/backups/b1.json", counts: "update=2 create=1", ticked: ["1", "3"] });
+  });
+  it("lists the ticked rows, or every update and create when there was no selection", () => {
+    const items: _Item[] = [{ kind: "update", id: "1", type: "post", title: "A" }, { kind: "create", id: "2", type: "post", title: "B" }, { kind: "unpublish", id: "3", type: "page", title: "C" }];
+    expect(writtenRows(items, ["1", "3"]).map((i) => i.id)).toEqual(["1", "3"]);
+    expect(writtenRows(items, null).map((i) => i.id)).toEqual(["1", "2"]);
+  });
+});
+
+import { readFileSync } from "node:fs";
+describe("workflow knows the new contract", () => {
+  const wf = readFileSync(new URL("../../.github/workflows/stagedirector.yml", import.meta.url), "utf8");
+  it("handles an empty preview, unpublish rows, and tells the command about a partial apply", () => {
+    expect(wf).toMatch(/STAGEDIRECTOR_CONTENT_EMPTY/);
+    expect(wf).toMatch(/nothing to apply/);
+    expect(wf).toMatch(/\(update\|create\|unpublish\|type-clash\)/);
+    expect(wf).toMatch(/STAGEDIRECTOR_CONTENT_PARTIAL/);
   });
 });

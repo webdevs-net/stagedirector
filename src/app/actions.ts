@@ -54,3 +54,8 @@ export async function putLiveWithContentAction(repo: string, stageId: string, pr
 export async function applyContentAction(repo: string, stageId: string, previewRun: number, contentIds = "") {
   return data.applyContent(repo, stageId, previewRun, contentIds);
 }
+
+/** Quiet start of a content preview when none is fresh (after a staging deploy, or when the Content card opens). */
+export async function autoPreviewAction(repo: string) {
+  return data.autoContentPreview(repo);
+}

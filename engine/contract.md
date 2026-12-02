@@ -178,8 +178,14 @@ dry-runs the import on this stage. It must change nothing on this stage. It must
 
 - `STAGEDIRECTOR_CONTENT_EXPORT=<path>` (the export file on the host; letters, digits and `._~/@+-` only)
 - `STAGEDIRECTOR_CONTENT_SHA=<sha256 of that file, 64 lowercase hex>`
-- `STAGEDIRECTOR_CONTENT_ITEM=<kind>\t<id>\t<type>\t<title>` per row, kind one of `update`, `create`,
-  `newer-here` (skipped: changed on live after staging), `type-clash`, `only-here`, `missing-upload`.
+- `STAGEDIRECTOR_CONTENT_ITEM=<kind>\t<id>\t<type>\t<title>[\t<reason>]` per row, kind one of `update`, `create`,
+  `unpublish` (applying it takes the page off public view on live; a normal, tickable row, unticked by default),
+  `newer-here` (skipped: changed on live after staging), `mismatch` (the id on live is another kind of content,
+  e.g. a form entry; never written; `<reason>` is shown beside it in plain words), `only-here`, `missing-upload`.
+  `type-clash` is the old name of `mismatch` (same id, other kind of content on live) and is read as that: never tickable.
+- When there is nothing new on the stage before live since the last push: print
+  `STAGEDIRECTOR_CONTENT_EMPTY=<since>` (an ISO time is shown in the viewer's own time zone; any other text is shown
+  as is) and **no** export or sha lines, then exit `0`. That is a good preview with nothing to apply, not a failure.
 
 Exit `0` when the dry run finished. The workflow posts a `Content preview` annotation
 (`export=<path> sha=<sha> <kind>=<n> …`) that a later apply's gate reads, and the dashboard lists the items.
@@ -195,18 +201,21 @@ no newer preview and no apply since. It passes `STAGEDIRECTOR_CONTENT_EXPORT`, `
 - print `STAGEDIRECTOR_CONTENT_COUNTS=<kind>=<n> …`;
 - exit `0` on success, anything else on failure (the backup path is shown; there is no automatic restore).
 
-**Choosing rows.** On the Push content page every `update`, `create` and `type-clash` row has a tick (updates and
-creates start ticked, type clashes unticked). The dashboard sends the ticked ids as workflow input `content_ids`
+**Choosing rows.** On the Push content page every `update`, `create` and `unpublish` row has a tick (updates and
+creates start ticked, `unpublish` rows unticked; a `mismatch` row has none). The dashboard sends the ticked ids as workflow input `content_ids`
 (comma-separated), and the gate hands them to the command as:
 
 - `STAGEDIRECTOR_CONTENT_IDS=<id,id,…>`: write only these rows. **Empty or unset = every `update` and `create`
   row, no type clash**, exactly as before selection existed (the dashboard sends it empty when the ticks equal that
   default, so older commands keep working).
-- `STAGEDIRECTOR_CONTENT_CLASH_IDS=<id,id,…>`: the ticked ids that are `type-clash` rows. A type clash is written
+- `STAGEDIRECTOR_CONTENT_CLASH_IDS=<id,id,…>`: the ticked ids that are `unpublish` rows. Such a row is written
   only when its id is in this list: ticking it is the opt-in. Unset or empty = write none.
+- `STAGEDIRECTOR_CONTENT_PARTIAL=1` when `STAGEDIRECTOR_CONTENT_IDS` is set (a selection). A partial apply must NOT
+  move the "last push" marker past rows it did not write: the unticked and skipped rows stay on the next preview
+  until they are pushed or dismissed. Unset/empty = a full apply, which may move the marker as before.
 
-The preview's `Content preview` annotation carries `ids=<every update, create and type-clash id>` and
-`clash=<the type-clash ids>`. The gate refuses (nothing written) when `content_ids` is not a list of ids
+The preview's `Content preview` annotation carries `ids=<every update, create and unpublish id>` and
+`clash=<the unpublish ids>`. A preview with nothing to apply carries `empty=<since>` instead of `export=`/`sha=`, and the gate refuses to apply it. The gate refuses (nothing written) when `content_ids` is not a list of ids
 (`[A-Za-z0-9_-]`, at most 40 characters each, at most 5000) or any id is not in the preview's `ids=`; a preview made
 before `ids=` existed cannot be used with a selection (run a new preview). The command should still skip an id it
 does not find in the export. A workflow file that predates `content_ids` makes the dashboard refuse to start an

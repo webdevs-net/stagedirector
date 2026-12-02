@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { listRunsAction, startRunAction, stopRunAction } from "@/app/actions";
+import { autoPreviewAction, listRunsAction, startRunAction, stopRunAction } from "@/app/actions";
 import type { ActiveRun, RunKind } from "@/lib/data";
 import { announceChange } from "@/components/LiveRefresh";
 import { runLine } from "@/lib/runBlock";
@@ -45,6 +45,18 @@ export function RunsProvider({ children, idleMs = 60_000 }: { children: ReactNod
     }
     wasRunning.current = anyRunning;
   }, [anyRunning, refresh]);
+  // A deploy that just ended: make the content preview, so the Content card is ready. The server decides whether
+  // the project has push content, whether the preview is stale, and whether the line has room.
+  const seen = useRef(new Map<string, ActiveRun["state"]>());
+  useEffect(() => {
+    for (const r of runs) {
+      const was = seen.current.get(r.id);
+      if (was === "running" && r.state === "passed" && (r.kind === "update" || r.kind === "put-live")) {
+        autoPreviewAction(r.repo).then((x) => { if (x === "started") refresh(); }).catch(() => undefined);
+      }
+      seen.current.set(r.id, r.state);
+    }
+  }, [runs, refresh]);
   useEffect(() => {
     // Coming back to the tab or window: do not wait for the next poll.
     const onBack = () => {
