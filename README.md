@@ -93,6 +93,7 @@ Open http://localhost:53100. Without GitHub credentials it runs on **sample data
 - **Release managers and DevOps**: a go-live check, backups, one run at a time, and undo.
 - **Agency owners and studios**: many client sites, and nobody can push to a client's live site by accident.
 - **Developers**: move fast on staging; a mistake there stays there.
+- **Business owners, marketing heads and product owners**: you don't need to read code. You see every change in plain English, and the people you trust approve what goes live.
 - **Content and marketing leads**: preview and choose pages and posts; a code owner presses the last button today. A separate content-owner role is planned ([issue](https://github.com/webdevs-net/stagedirector/issues/74)).
 
 → **[Who Stage Director is for, in full](docs/WHO-IT-IS-FOR.md)**
@@ -116,7 +117,7 @@ A developer pushes to a client's live site on Friday and logs off. On Saturday t
 
 With Stage Director the same Friday goes differently. The developer can update staging as much as they like, but live needs a code owner to approve that exact version. If something still slips through, a code owner undoes it in one click from the backup taken before the push, and the history shows who changed what and when, so the client gets an answer in minutes.
 
-**Forget the Saturday call.** Your developers move fast. Your live site moves only when you say so. Be the web director who handles it with ease, because the resilience is already in the pipeline.
+**Forget the Saturday call.** Your developers move fast. Your live site moves only when you say so. Be the Stage Director, whether you are an engineering manager, a marketing head or a business owner with no programming background: you handle it with ease, because the resilience is already in the pipeline.
 
 ---
 
