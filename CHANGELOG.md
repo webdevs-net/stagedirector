@@ -6,6 +6,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- A calmer Overview. The duplicate "Staging is ready to look at" banner is gone; heads-up banners that need no answer (safety net, out of sync, go-live in progress, quiet hours) fold into one "N things to know" line when there are two or more; the list of waiting changes is closed by default behind one line ("4 changes"); "Pin a version" and "Runners" sit in one closed section at the bottom, flagged when a runner needs a look. With sample data the page is about 1,900 px tall instead of 2,770. Requests that need a person's answer, failures and the busy banner stay in view.
 - Toolbox: the "Do something" tiles are three across from medium width up (3 + 2 with five tiles, 3 + 3 with six), two on small screens, one on phones; they were four across with the fifth alone on a second row.
 
 ## 0.6.0 - 2026-12-02

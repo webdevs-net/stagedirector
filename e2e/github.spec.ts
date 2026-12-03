@@ -26,6 +26,8 @@ test("reads the project, its stages and waiting PRs from GitHub", async ({ page 
   await expect(page.getByText("Test Site").first()).toBeVisible();
   await page.goto(P);
   await expect(page.getByRole("heading", { name: "Test Site" })).toBeVisible();
+  // The list of waiting changes is closed behind one line; open it.
+  await page.getByText(/On staging, not on live site yet/).click();
   await expect(page.getByText("New contact page")).toBeVisible();
   await expect(page.getByRole("group").getByText("Fix footer links", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("owner · code owner")).toBeVisible();
@@ -75,6 +77,7 @@ test("the technical log shows the real run log", async ({ page, request }) => {
 
 test("pin goes through the workflow and then blocks updates", async ({ page, request }) => {
   await page.goto(P);
+  await page.getByText(/Pin a version and runners/).click(); // closed section at the bottom
   await page.getByRole("button", { name: "Pin staging" }).click();
   await dispatched(request, "pin", "staging");
   await ctl(request, "finish");
