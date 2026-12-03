@@ -38,7 +38,7 @@ export default async function ToolboxPage({ params, searchParams }: PageProps) {
 
       <section aria-labelledby="do-title" className="flex flex-col gap-3">
         <Eyebrow><span id="do-title">Do something</span></Eyebrow>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
           {tiles.map((x) => (
             <ToolTile key={x.t} repo={p.repo} stageId={("stageId" in x && x.stageId) || p.config.stages[p.config.stages.length - 1].id} kind={x.kind} title={x.t} detail={x.d} icon={x.icon} badge={x.badge} />
           ))}
