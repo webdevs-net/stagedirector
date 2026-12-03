@@ -11,7 +11,7 @@
 **The safety layer between your engineers and production.**
 Built for engineering managers: your team moves fast on staging, you decide what goes live, and every change is approved, recorded and reversible.
 
-Code moves **local → staging → live** with big, plain-English buttons. Anyone on the team can update staging; only code owners can put anything live. Every push is backed up first, and every push can be undone. Every site, every stage, one calm screen.
+Code moves **local → staging → live** with big, plain-English buttons. Developers can update staging; only code owners can approve and put anything live. Every push is backed up first, and every push can be undone. Every site, every stage, one calm screen.
 
 *Works with any stack: your own deploy script does the deploying (WordPress, a Node app, containers, a static site) and Stage Director adds the approvals, backups, checks and record. Proven end to end on real production projects, from local to staging to live, including backups and rollback.*
 Safety on rails, so your team can go fast.
@@ -93,9 +93,20 @@ Open http://localhost:53100. Without GitHub credentials it runs on **sample data
 - **Release managers and DevOps**: a go-live check, backups, one run at a time, and undo.
 - **Agency owners and studios**: many client sites, and nobody can push to a client's live site by accident.
 - **Developers**: move fast on staging; a mistake there stays there.
-- **Content and marketing leads**: push chosen pages and posts without waiting on a developer.
+- **Content and marketing leads**: preview and choose pages and posts; a code owner presses the last button today. A separate content-owner role is planned ([issue](https://github.com/webdevs-net/stagedirector/issues/74)).
 
 → **[Who Stage Director is for, in full](docs/WHO-IT-IS-FOR.md)**
+
+---
+
+## Roles
+
+- **Viewer:** can look.
+- **Developer:** can update staging, preview content, and ask for live.
+- **Code owner** (listed in the project's ): can approve a version, put it live, and apply content to live.
+- **Content owner:** planned, so content people can push pages and posts without being code owners. [Follow the issue](https://github.com/webdevs-net/stagedirector/issues/74).
+
+Scripts, bots and AI helpers can ask. Only a person can approve.
 
 ---
 
