@@ -110,6 +110,16 @@ Scripts, bots and AI helpers can ask. Only a person can approve.
 
 ---
 
+## The Saturday call
+
+A developer pushes to a client's live site on Friday and logs off. On Saturday the client calls: something is broken, the developer can't be reached, nobody can say what changed, and you spend the weekend calming people down.
+
+With Stage Director the same Friday goes differently. The developer can update staging as much as they like, but live needs a code owner to approve that exact version. If something still slips through, a code owner undoes it in one click from the backup taken before the push, and the history shows who changed what and when, so the client gets an answer in minutes.
+
+**Forget the Friday-night push and the Saturday-morning call.** Be the web director who handles it with ease, because the resilience is already in the pipeline.
+
+---
+
 ## Ship on a Friday. Sleep on a Friday.
 
 Sites go down when unfinished work slips onto the live site, or when someone fixes a file on the server and the next deploy quietly wipes it out. Stage Director makes the safe path the easy one. **Staging first. Live only on purpose.** A mistake on staging is a lesson; a mistake on live is an outage, and Stage Director keeps them apart.
