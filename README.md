@@ -103,7 +103,7 @@ Open http://localhost:53100. Without GitHub credentials it runs on **sample data
 
 - **Viewer:** can look.
 - **Developer:** can update staging, preview content, and ask for live.
-- **Code owner** (listed in the project's ): can approve a version, put it live, and apply content to live.
+- **Code owner** (listed in the project's `CODEOWNERS`): can approve a version, put it live, and apply content to live.
 - **Content owner:** planned, so content people can push pages and posts without being code owners. [Follow the issue](https://github.com/webdevs-net/stagedirector/issues/74).
 
 Scripts, bots and AI helpers can ask. Only a person can approve.
