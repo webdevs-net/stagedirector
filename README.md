@@ -69,7 +69,7 @@ Details: [CHANGELOG](CHANGELOG.md).
 
 ## Why it exists
 
-Stage Director started with one frustration: GitHub Actions running blindly on a remote machine, taking a long time, and billing for minutes that didn't need to be paid for, when the same work could run locally. So the deploy work runs on your own runner by default. You pay GitHub for none of those minutes, a run starts only when a person presses a button, and the same screen shows approvals, backups and undo.
+Stage Director started with one frustration: GitHub Actions running blindly on a remote machine, taking a long time, and billing for minutes that didn't need to be paid for, when the same work could run locally. So the deploy work runs on your own runner by default. You pay GitHub for none of those minutes, a run starts only when a person presses a button or when main changes, and the same screen shows approvals, backups and undo.
 
 ---
 
