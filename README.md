@@ -116,7 +116,7 @@ A developer pushes to a client's live site on Friday and logs off. On Saturday t
 
 With Stage Director the same Friday goes differently. The developer can update staging as much as they like, but live needs a code owner to approve that exact version. If something still slips through, a code owner undoes it in one click from the backup taken before the push, and the history shows who changed what and when, so the client gets an answer in minutes.
 
-**Forget the Friday-night push and the Saturday-morning call.** Be the web director who handles it with ease, because the resilience is already in the pipeline.
+**Forget the Saturday call.** Your developers move fast. Your live site moves only when you say so. Be the web director who handles it with ease, because the resilience is already in the pipeline.
 
 ---
 
