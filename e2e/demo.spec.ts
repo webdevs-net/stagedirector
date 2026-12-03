@@ -15,6 +15,8 @@ test("home lists projects, filters and searches", async ({ page }) => {
 test("project page shows stages, waiting changes and the live lock", async ({ page }) => {
   await page.goto(MP);
   await expect(page.getByRole("heading", { name: "Example Site" })).toBeVisible();
+  // The list of waiting changes is closed behind one line; open it.
+  await page.getByText(/On staging, not on live site yet/).click();
   await expect(page.getByText("New login page design")).toBeVisible();
   await expect(page.getByRole("button", { name: /Update staging from (the )?main( branch)?/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Live site", exact: true })).toBeVisible();
@@ -43,6 +45,7 @@ test("a full demo run finishes and checks run afterwards", async ({ page }) => {
 
 test("pin and unpin staging", async ({ page }) => {
   await page.goto(MP);
+  await page.getByText(/Pin a version and runners/).click(); // closed section at the bottom
   await page.getByRole("button", { name: "Pin staging" }).click();
   await expect(page.getByText(/Staging is pinned, so it won.t update/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Update staging from (the )?main( branch)?/ })).toHaveCount(0);
@@ -52,6 +55,7 @@ test("pin and unpin staging", async ({ page }) => {
 
 test("developer preview cannot pin live or approve", async ({ page }) => {
   await page.goto(`${MP}?as=developer`);
+  await page.getByText(/Pin a version and runners/).click();
   await expect(page.getByRole("button", { name: "Pin live site" })).toHaveCount(0);
   await expect(page.getByText("Code owners only").first()).toBeVisible();
   await page.goto(`${MP}/review?as=developer`);
@@ -116,9 +120,11 @@ test("preview toggle: the selected view is not a link; switching changes the but
   const group = page.getByRole("group", { name: "Preview this page as" });
   await expect(group.getByText("Code owner")).toHaveAttribute("aria-current", "true");
   await expect(group.getByRole("link", { name: "Code owner" })).toHaveCount(0);
+  await page.getByText(/Pin a version and runners/).click();
   await expect(page.getByRole("button", { name: "Pin live site" })).toBeVisible();
   await group.getByRole("link", { name: "Developer" }).click();
   await expect(page).toHaveURL(/as=developer/);
+  await page.getByText(/Pin a version and runners/).click();
   await expect(page.getByRole("button", { name: "Pin live site" })).toHaveCount(0);
   await expect(group.getByText("Developer")).toHaveAttribute("aria-current", "true");
 });
