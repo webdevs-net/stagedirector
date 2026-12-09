@@ -6,6 +6,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- Single-use (JIT) runners now get the project's SSH host aliases and `known_hosts`. The runner image's entrypoint installed `/home/runner/ssh-config` only on the long-running path, after the JIT branch had already exec'd, so an on-demand job could not resolve aliases such as `hostinger` and Maria's Place's go-live check failed ("Could not resolve hostname hostinger"). Rebuild `stagedirector-runner` to pick it up.
 - On-demand runners: a launcher that starts a one-job runner only when a job is waiting can list the labels it serves in `~/.stagedirector/ondemand.json` (or `STAGEDIRECTOR_ONDEMAND_FILE`). While that file is under 3 minutes old, those labels count as online ("on demand"): runs start, and the runner check stops saying no runner has the label. A stale or missing file counts for nothing. See `engine/runner/README.md`.
 - The run panel no longer covers the last button on a page. The page leaves room below its content as tall as the panel (measured while it is shown), so at a narrow window "Looks good, approve" on the review page scrolls clear of the panel and can be clicked.
 - "See the release" no longer links to a 404: while a project has no latest release yet (only betas), a link to `/releases/latest` goes to the releases list instead.

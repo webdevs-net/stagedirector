@@ -8,6 +8,16 @@ LABELS="${RUNNER_LABELS:-self-hosted}"
 STATE=/home/runner/state
 cd /home/runner
 
+# Optional SSH alias config and known_hosts for project hosts (no private keys: those come
+# from GitHub Environment secrets through ssh-agent inside each job).
+# Before the ephemeral branch: single-use runners need it too (a job could not resolve `hostinger`).
+if [ -d /home/runner/ssh-config ]; then
+  install -d -m 700 /home/runner/.ssh
+  for f in config known_hosts; do
+    [ -f "/home/runner/ssh-config/$f" ] && install -m 600 "/home/runner/ssh-config/$f" "/home/runner/.ssh/$f"
+  done
+fi
+
 # Ephemeral mode: the host loop (stagedirector-runner-loop) passes a single-use JIT config.
 # No registration state, no token: the runner takes one job and exits, and the container is removed.
 if [ -n "${RUNNER_JITCONFIG:-}" ]; then
@@ -28,15 +38,6 @@ if [ ! -f .runner ]; then
     --name "$RUNNER_NAME" --labels "$LABELS" --work /home/runner/_work --replace
   for f in .runner .credentials .credentials_rsaparams; do cp -p "./$f" "$STATE/$f"; done
   echo "stagedirector-runner: registered $RUNNER_NAME ($LABELS). You can now delete RUNNER_TOKEN from .env."
-fi
-
-# Optional SSH alias config and known_hosts for project hosts (no private keys: those come
-# from GitHub Environment secrets through ssh-agent inside each job).
-if [ -d /home/runner/ssh-config ]; then
-  install -d -m 700 /home/runner/.ssh
-  for f in config known_hosts; do
-    [ -f "/home/runner/ssh-config/$f" ] && install -m 600 "/home/runner/ssh-config/$f" "/home/runner/.ssh/$f"
-  done
 fi
 
 exec ./run.sh
