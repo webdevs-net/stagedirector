@@ -3,6 +3,7 @@ import type { Octokit } from "@octokit/rest";
 import type { GhJob } from "./progress";
 import { getOctokit, splitRepo } from "./client";
 import { swr } from "./swr";
+import { readOnDemandRunners } from "./ondemand";
 
 // Health of the self-hosted runners a project's stages need (stagedirector.yml
 // `runner:` labels, e.g. "host1"). Read from GET /repos/{owner}/{repo}/actions/runners.
@@ -61,11 +62,18 @@ export function classifyRunners(runners: GhRunner[] | null, labels: string[]): R
   return out;
 }
 
-/** The repo's runners, or null when GitHub will not tell us (403/404, no access). Never throws. */
+/**
+ * The repo's runners, or null when GitHub will not tell us (403/404, no access). Never throws.
+ * Includes the on-demand launcher's labels (./ondemand.ts) as one idle runner named "on demand"
+ * while its file is fresh: between jobs no on-demand runner is registered on GitHub.
+ */
 export async function fetchRunners(gh: Octokit, repo: string): Promise<GhRunner[] | null> {
   try {
     const { data } = await gh.rest.actions.listSelfHostedRunnersForRepo({ ...splitRepo(repo), per_page: 100 });
-    return data.runners.map((r) => ({ name: r.name, status: r.status, busy: r.busy, labels: r.labels.map((l) => ({ name: l.name })) }));
+    return [
+      ...data.runners.map((r) => ({ name: r.name, status: r.status, busy: r.busy, labels: r.labels.map((l) => ({ name: l.name })) })),
+      ...readOnDemandRunners(repo),
+    ];
   } catch {
     return null;
   }

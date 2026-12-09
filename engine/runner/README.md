@@ -128,6 +128,27 @@ Undo: `sudo systemctl disable --now stagedirector-watchdog.timer`, remove the tw
 For a service runner (`setup-host1.sh`, no Docker), systemd already restarts the service when
 it exits; the watchdog is for the Docker setup.
 
+## On-demand runners (nothing idle between jobs)
+
+A launcher on the runner machine can start a one-job runner only when a job is waiting
+(GitHub's just-in-time runner config), so between jobs no runner is registered and nothing
+sits idle. Stage Director cannot see such a runner on GitHub between jobs, so the launcher
+tells it which labels it serves by writing this file every ~60 s (write a temp file, then
+rename it into place):
+
+```json
+{"version": 1, "updatedAt": "2026-12-08T20:00:00Z",
+ "repos": {"webdevs-net/doormen": ["sd-gate", "doormen-mac"]}}
+```
+
+Path: `~/.stagedirector/ondemand.json` for the user running the dashboard, or
+`STAGEDIRECTOR_ONDEMAND_FILE` (`off` turns it off). While `updatedAt` is under 3 minutes old,
+each listed label counts as an idle online runner named "on demand" for that repo (repo and
+labels match without regard to case): no "no runner has that label" warning, and runs start.
+A stale or missing file counts for nothing, so a stopped launcher shows as offline again.
+Registered runners still count as before. The file only works where the dashboard runs on the
+same machine as the launcher (or can read the file).
+
 ## Undo
 
 ```bash

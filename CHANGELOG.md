@@ -6,6 +6,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- On-demand runners: a launcher that starts a one-job runner only when a job is waiting can list the labels it serves in `~/.stagedirector/ondemand.json` (or `STAGEDIRECTOR_ONDEMAND_FILE`). While that file is under 3 minutes old, those labels count as online ("on demand"): runs start, and the runner check stops saying no runner has the label. A stale or missing file counts for nothing. See `engine/runner/README.md`.
 - The run panel no longer covers the last button on a page. The page leaves room below its content as tall as the panel (measured while it is shown), so at a narrow window "Looks good, approve" on the review page scrolls clear of the panel and can be clicked.
 - "See the release" no longer links to a 404: while a project has no latest release yet (only betas), a link to `/releases/latest` goes to the releases list instead.
 - History and Activity show deploys made outside the dashboard: GitHub Deployments on a stage that carry a run link, such as Loquio's automatic betas recorded by `scripts/stagedirector.sh record-beta` ("Published outside Stage Director: v1.4.648"). A deployment the engine wrote for one of the dashboard's own runs is not listed twice.

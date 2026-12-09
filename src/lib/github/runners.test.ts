@@ -88,6 +88,23 @@ describe("runner health against fake GitHub", () => {
     expect((await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) })).ok).toBe(true);
   });
 
+  it("on-demand launcher: its labels are online while its file is fresh, so runs start with nothing registered", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const path = join(mkdtempSync(join(tmpdir(), "sd-ondemand-")), "ondemand.json");
+    writeFileSync(path, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), repos: { [REPO]: ["testbox", "sd-gate"] } }));
+    fake.repo(REPO).runners = [];
+    process.env.STAGEDIRECTOR_ONDEMAND_FILE = path;
+    try {
+      const { data, runners } = await load();
+      expect((await runners.runnerHealth(REPO, ["testbox"])).testbox).toMatchObject({ state: "online", names: ["on demand"] });
+      expect((await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) })).ok).toBe(true);
+    } finally {
+      process.env.STAGEDIRECTOR_ONDEMAND_FILE = "off";
+    }
+  });
+
   it("offline runner: offline since, and a run is refused instead of queued", async () => {
     fake.repo(REPO).runners = [{ name: "mac-test", status: "offline", busy: false, labels: ["self-hosted", "testbox"] }];
     const { data, runners } = await load();

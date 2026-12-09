@@ -43,6 +43,7 @@ export default defineConfig({
         STAGEDIRECTOR_GITHUB_PER_MINUTE: "100000",
         STAGEDIRECTOR_RUN_TTL_MS: "1000", // follow the fake run quickly; the real default is 15 s
         STAGEDIRECTOR_CACHE_FILE: "off", // fake data must never land in the real saved copy
+        STAGEDIRECTOR_ONDEMAND_FILE: "off", // this Mac's on-demand launcher file must not change the fake runners
       },
     },
   ],
