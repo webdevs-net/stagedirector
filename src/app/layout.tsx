@@ -23,7 +23,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </a>
         <RunsProvider idleMs={pollSeconds() * 1000}>
           <LiveRefresh demo={isDemo()} limitedUntil={githubLimitedUntil()} everyMs={pollSeconds() * 1000} />
-          <main id="main" className="min-h-screen px-4 pt-8 pb-48 sm:px-6 sm:py-10">{children}</main>
+          <main id="main" className="min-h-screen px-4 pt-8 pb-[max(12rem,calc(var(--run-panel-space,0px)+1.5rem))] sm:px-6 sm:pt-10 sm:pb-[max(2.5rem,calc(var(--run-panel-space,0px)+1.5rem))]">{children}</main>
           <RunWindow />
         </RunsProvider>
       </body>

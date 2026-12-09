@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActiveRun } from "@/lib/data";
 import { repoToSlug } from "@/lib/shared";
 import { Icon } from "../ui";
@@ -34,6 +34,43 @@ export function runTitle(r: ActiveRun, short = false) {
   return `${VERB[r.kind]} ${r.stageName.toLowerCase()}…`;
 }
 
+/** CSS variable on <html>: how far the run panel reaches up from the bottom of the window, in px. */
+export const PANEL_SPACE_VAR = "--run-panel-space";
+
+/**
+ * How much of the window's bottom the panel covers: from its top edge down to the bottom of the window.
+ * The page reserves that much space below its content (see `main` in app/layout.tsx), so the last button
+ * on a page can always be scrolled above the panel and clicked.
+ */
+export function panelSpace(panelTop: number, windowHeight: number): number {
+  return Math.max(0, Math.ceil(windowHeight - panelTop));
+}
+
+/** Ref for the panel: keeps PANEL_SPACE_VAR up to date while it is shown, and clears it when it goes. */
+function usePanelSpace() {
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
+  return useCallback((el: HTMLElement | null) => {
+    stop.current?.();
+    stop.current = null;
+    const root = document.documentElement;
+    if (!el) {
+      root.style.removeProperty(PANEL_SPACE_VAR);
+      return;
+    }
+    const update = () => root.style.setProperty(PANEL_SPACE_VAR, `${panelSpace(el.getBoundingClientRect().top, window.innerHeight)}px`);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    window.addEventListener("resize", update);
+    stop.current = () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+      root.style.removeProperty(PANEL_SPACE_VAR);
+    };
+  }, []);
+}
+
 export function RunWindow() {
   const { runs, stop, lineFor } = useRuns();
   const [now, setNow] = useState(() => Date.now());
@@ -42,6 +79,7 @@ export function RunWindow() {
   const [stopErr, setStopErr] = useState<Record<string, string>>({});
 
   const [phone, setPhone] = useState(false);
+  const panel = usePanelSpace();
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -64,7 +102,7 @@ export function RunWindow() {
   const isMini = (id: string) => mini[id] ?? (phone && id !== newest);
 
   return (
-    <aside aria-label="Runs in progress" className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 p-3 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-[380px] sm:p-0">
+    <aside ref={panel} aria-label="Runs in progress" className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 p-3 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-[380px] sm:p-0">
       {visible.map((r) => {
         const done = r.state !== "running";
         const ok = r.state === "passed";

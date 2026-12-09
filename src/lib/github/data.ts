@@ -5,7 +5,7 @@ import { decide, getRole, approvalValid, type StageAction } from "@/lib/auth";
 import { mayAnswer, openRequestsOf } from "@/lib/auth/permissions";
 import { configuredRepos, dashboardIsApp, getOctokit, personOctokit, selfLogin, splitRepo } from "./client";
 import * as authMod from "@/lib/auth/auth";
-import { changesBetween, defaultBranchHead, landedSince, readConfig, recentRuns, releaseCandidates, resolveRunStage, runFailureReason, startRunRefusal, roleSource, stageStatuses, pinRefExists, setOverwriteRef, startRun, cancelRun, runLog, type RunAction, type RunInfo } from "./repo";
+import { changesBetween, defaultBranchHead, landedSince, readConfig, recentRuns, releaseCandidates, resolveRunStage, stageDeployments, hasLatestRelease, runFailureReason, startRunRefusal, roleSource, stageStatuses, pinRefExists, setOverwriteRef, startRun, cancelRun, runLog, type RunAction, type RunInfo } from "./repo";
 import { DeploymentStore, MemoryStore, type EventStore } from "./store";
 import { sampleActivity, sampleProjects } from "./sample";
 import { invalidate, swr } from "./swr";
@@ -107,7 +107,7 @@ export async function getActivity(repo: string, limit = 50): Promise<ActivityEve
   return getActivityFresh(repo, limit);
 }
 
-async function getActivityFresh(repo: string, limit: number): Promise<ActivityEvent[]> {
+export async function getActivityFresh(repo: string, limit: number): Promise<ActivityEvent[]> {
   const gh = getOctokit();
   if (!gh) {
     const extra = await storeFor(null).list(repo, limit);
@@ -148,7 +148,27 @@ async function getActivityFresh(repo: string, limit: number): Promise<ActivityEv
   const key = (e: ActivityEvent) => `${e.action}|${e.stageId}|${e.action.startsWith("content-") ? "" : e.commit}|${e.actor}`;
   const runKeys = new Set(runEvents.map(key));
   const kept = records.filter((e) => !(HISTORY_RUNS.has(e.action) && runKeys.has(key(e))));
-  return [...kept, ...runEvents].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+  // Deploys made outside the dashboard (Loquio's automatic betas, recorded by its record-beta script) are only
+  // GitHub Deployments on the stage. A deployment the engine wrote for one of the runs above is the same update: skip it.
+  const runUrls = new Set(rawRuns.map((r) => r.url));
+  const deployStages = config ? config.stages.slice(1).filter((s) => s.pushers !== "none").map((s) => s.id) : [];
+  const outside = await stageDeployments(gh, repo, deployStages, Math.min(limit, 30)).catch(() => []);
+  const fromDeploys: ActivityEvent[] = outside.filter((d) => !runUrls.has(d.runUrl)).map((d) => {
+    const runId = Number(/\/actions\/runs\/(\d+)/.exec(d.runUrl)?.[1]) || undefined;
+    const release = d.url ? /\/releases\/tag\/([^/?#]+)/.exec(d.url)?.[1] : undefined;
+    return {
+      id: `deploy-${d.id}`,
+      at: d.at,
+      actor: d.by,
+      action: "push",
+      stageId: d.stageId,
+      commit: d.commit,
+      result: d.state,
+      note: `Published outside Stage Director${release ? `: ${decodeURIComponent(release)}` : ""}.`,
+      runId,
+    };
+  });
+  return [...kept, ...runEvents, ...fromDeploys].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
 export async function getRoleFor(repo: string, login: string | null): Promise<Role> {
@@ -445,6 +465,13 @@ export async function getReleaseCandidates(repo: string, branch: string) {
   const gh = getOctokit();
   if (!gh || !configuredRepos().includes(repo)) return [];
   return releaseCandidates(gh, repo, branch);
+}
+
+/** Has the repo a latest (non-pre-release) GitHub release? null when GitHub could not say. */
+export async function getHasLatestRelease(repo: string): Promise<boolean | null> {
+  const gh = getOctokit();
+  if (!gh || !configuredRepos().includes(repo)) return null;
+  return hasLatestRelease(gh, repo).catch(() => null);
 }
 
 export async function getRunLog(repo: string, runId: number): Promise<string | null> {

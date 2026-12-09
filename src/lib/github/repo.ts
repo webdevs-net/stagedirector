@@ -143,6 +143,68 @@ export async function landedSince(gh: Octokit, repo: string, stageId: string, co
   return false;
 }
 
+/** Does the repo have a latest release? GitHub answers 404 until one is published (pre-releases do not count). */
+export async function hasLatestRelease(gh: Octokit, repo: string): Promise<boolean> {
+  try {
+    await gh.rest.repos.getLatestRelease(splitRepo(repo));
+    return true;
+  } catch (e) {
+    if ((e as { status?: number }).status === 404) return false;
+    throw e;
+  }
+}
+
+/** A stage deployment made outside Stage Director's own workflow (an automatic beta, a hand-started release). */
+export interface OutsideDeploy {
+  id: number;
+  stageId: string;
+  commit: string;
+  at: string;
+  by: string;
+  state: RunState;
+  runUrl: string;
+  /** The release or page the deploy points at (its status's environment_url), when given. */
+  url: string | null;
+}
+
+/** Finished deployment states never change: remember them so History asks GitHub once per deployment. */
+const deployStateMemo = new Map<number, { state: RunState; url: string | null }>();
+
+function deployState(s: string | undefined): RunState {
+  if (s === "success" || s === "inactive") return "passed"; // inactive = a later deploy replaced it
+  if (s === "failure" || s === "error") return "failed";
+  return "running";
+}
+
+/**
+ * Deployments on the given stages that carry a run link (payload.runUrl), as written by the engine's
+ * workflow and by a project's own scripts (Loquio's `scripts/stagedirector.sh record-beta` for automatic
+ * betas). Deployments without one (GitHub's own job-environment records, test seeds) are left out.
+ * Newest first, at most `limit` per stage; statuses are read for the newest `limit` only.
+ */
+export async function stageDeployments(gh: Octokit, repo: string, stageIds: string[], limit = 20): Promise<OutsideDeploy[]> {
+  const per = await Promise.all(stageIds.map(async (stageId) => {
+    const { data } = await gh.rest.repos.listDeployments({ ...splitRepo(repo), environment: stageId, per_page: Math.min(limit, 100) });
+    const out: OutsideDeploy[] = [];
+    for (const d of data) {
+      const payload = (d.payload ?? {}) as { requestedBy?: unknown; actor?: unknown; runUrl?: unknown };
+      if (typeof payload.runUrl !== "string" || !payload.runUrl) continue;
+      let known = deployStateMemo.get(d.id);
+      if (!known) {
+        const { data: statuses } = await gh.rest.repos.listDeploymentStatuses({ ...splitRepo(repo), deployment_id: d.id, per_page: 1 });
+        const s = statuses[0] as { state?: string; environment_url?: string } | undefined;
+        known = { state: deployState(s?.state), url: s?.environment_url || null };
+        if (known.state !== "running") deployStateMemo.set(d.id, known);
+      }
+      const by = typeof payload.requestedBy === "string" && payload.requestedBy ? payload.requestedBy
+        : typeof payload.actor === "string" && payload.actor ? payload.actor : d.creator?.login ?? "auto";
+      out.push({ id: d.id, stageId, commit: d.sha, at: d.created_at, by, state: known.state, runUrl: payload.runUrl, url: known.url });
+    }
+    return out;
+  }));
+  return per.flat().sort((a, b) => b.at.localeCompare(a.at));
+}
+
 /** GitHub environment for outside-deploy records. Never equal to a stage id, so the live gate ignores it. */
 export const observedEnvironment = (stageId: string) => `observed-${stageId}`;
 
