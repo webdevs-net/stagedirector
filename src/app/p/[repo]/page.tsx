@@ -15,7 +15,7 @@ import { PreviewToggle } from "@/components/PreviewToggle";
 import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
 import { ContentCard } from "@/components/ContentCard";
 import { changeCount, previewState } from "@/lib/contentPush";
-import { getActivity, getContentPreview, releaseCandidates, repoToSlug, runnerReport, runnerStatus } from "@/lib/data";
+import { getActivity, getContentPreview, releaseCandidates, repoToSlug, runnerReport, runnerStatus, stageLink } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { goLiveCheckOf } from "@/lib/goLiveCheck";
@@ -38,12 +38,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
   const n = p.waiting.length;
   const liveUnknown = p.lastKnown === null; // never deployed or checked by Stage Director: no comparison with live
   const liveSync = st(last.id)?.outOfSync ?? [];
-  const [local, runnerHealth, runners, tags, activity] = await Promise.all([
+  const [local, runnerHealth, runners, tags, activity, lastUrl] = await Promise.all([
     readLocalWork(p.repo, p.config.branch),
     runnerStatus([p]),
     runnerReport([p]).catch(() => []),
     p.config.type === "app" ? releaseCandidates(p.repo, p.config.branch) : Promise.resolve([]),
     getActivity(repoToSlug(p.repo)).catch(() => []),
+    last.url ? stageLink(last.url) : Promise.resolve(undefined),
   ]);
   const hasContent = !!p.config.tools?.pushContent && !!middle;
   const contentView = hasContent ? await getContentPreview(p.repo, last.id).catch(() => null) : null;
@@ -186,7 +187,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
               <p className="leading-relaxed text-soft">{c.summary}</p>
               <div className="flex flex-wrap gap-2.5">
                 {middle?.url && <ButtonLink href={new URL(c.pages?.[0] ?? "/", middle.url).toString()} tone="plain" className="bg-teal-soft text-teal-ink">{w.seeOnMiddle(middle.name)}</ButtonLink>}
-                {last.url && <ButtonLink href={w.isApp ? last.url : new URL(c.pages?.[0] ?? "/", last.url).toString()} tone="amber">{w.seeLast}</ButtonLink>}
+                {lastUrl && <ButtonLink href={w.isApp ? lastUrl : new URL(c.pages?.[0] ?? "/", lastUrl).toString()} tone="amber">{w.seeLast}</ButtonLink>}
                 <ButtonLink href={c.url} tone="plain">Full details</ButtonLink>
               </div>
             </div>
@@ -204,7 +205,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
               <span className="text-[15px] text-muted">{liveLabel ? `${liveLabel} · ` : ""}{w.lockNote}</span>
             </div>
           </div>
-          {last.url && <ButtonLink href={last.url} tone="amber">{w.openLast(last.name)}</ButtonLink>}
+          {lastUrl && <ButtonLink href={lastUrl} tone="amber">{w.openLast(last.name)}</ButtonLink>}
         </div>
 
         <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">

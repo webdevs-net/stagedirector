@@ -6,6 +6,9 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- The run panel no longer covers the last button on a page. The page leaves room below its content as tall as the panel (measured while it is shown), so at a narrow window "Looks good, approve" on the review page scrolls clear of the panel and can be clicked.
+- "See the release" no longer links to a 404: while a project has no latest release yet (only betas), a link to `/releases/latest` goes to the releases list instead.
+- History and Activity show deploys made outside the dashboard: GitHub Deployments on a stage that carry a run link, such as Loquio's automatic betas recorded by `scripts/stagedirector.sh record-beta` ("Published outside Stage Director: v1.4.648"). A deployment the engine wrote for one of the dashboard's own runs is not listed twice.
 - A calmer Overview. The duplicate "Staging is ready to look at" banner is gone; heads-up banners that need no answer (safety net, out of sync, go-live in progress, quiet hours) fold into one "N things to know" line when there are two or more; the list of waiting changes is closed by default behind one line ("4 changes"); "Pin a version" and "Runners" sit in one closed section at the bottom, flagged when a runner needs a look. With sample data the page is about 1,900 px tall instead of 2,770. Requests that need a person's answer, failures and the busy banner stay in view.
 - Toolbox: the "Do something" tiles are three across from medium width up (3 + 2 with five tiles, 3 + 3 with six), two on small screens, one on phones; they were four across with the fifth alone on a second row.
 

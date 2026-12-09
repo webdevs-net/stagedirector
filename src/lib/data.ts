@@ -26,6 +26,7 @@ import type { ActivityEvent, CheckResult, ProjectSummary } from "./types";
 import { checksFor, runChecks, summarizeResults } from "./checks";
 import { applyFilter, type ActivityFilter, type ActivityRow } from "./activity";
 import { mayAnswer } from "./auth/permissions";
+import { latestReleaseRepo, releaseLink } from "./releaseLink";
 
 export type { Viewer, ProjectExtras, ProjectView, RunKind, ActiveRun } from "./mock";
 export { RUN_STEPS, repoToSlug } from "./shared";
@@ -176,6 +177,17 @@ export async function stopRun(runId: string): Promise<string | null> {
 export async function releaseCandidates(repo: string, branch: string): Promise<{ tag: string; commit: string }[]> {
   if (!live()) return [];
   return swr(`release-candidates:${repo}`, 60_000, () => gh.getReleaseCandidates(repo, branch)).catch(() => []);
+}
+
+/**
+ * A stage's link, fixed for an app whose last stage points at GitHub's latest release: while the repo has
+ * none (GitHub answers 404) the releases list is shown instead.
+ */
+export async function stageLink(url: string): Promise<string> {
+  const repo = latestReleaseRepo(url);
+  if (!repo || !live()) return url;
+  const has = await swr(`latest-release:${repo}`, 60_000, () => gh.getHasLatestRelease(repo)).catch(() => null);
+  return releaseLink(url, has);
 }
 
 /** `commit`: build this exact commit (an app's chosen release tag); default: what the stage before holds, or the branch head. */

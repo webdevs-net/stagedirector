@@ -199,6 +199,36 @@ describe("GitHub mode (fake GitHub)", () => {
     expect(run.inputs).toMatchObject({ stage: "live", commit: sha(4), requested_by: "owner" });
   });
 
+  it("History shows deploys made outside the dashboard (automatic betas), once each", async () => {
+    const { data } = await load();
+    // The dashboard deploys staging: the run and the engine's deployment for it are one update.
+    await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) });
+    const run = fake.latestRun(REPO)!;
+    fake.finish(REPO, run.id);
+    const at = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+    fake.repo(REPO).deployments.unshift(
+      {
+        id: 7001, sha: sha(4), ref: sha(4), environment: "staging", task: "deploy", creator: { login: "github-actions[bot]" }, created_at: at(1),
+        payload: { requestedBy: "dev", approvedBy: "", runUrl: run.html_url },
+        statuses: [{ id: 7002, state: "success", description: "Deployed by dev", created_at: at(1) }],
+      } as never,
+      // An automatic beta recorded by the project's own script (record-beta), from its release workflow.
+      {
+        id: 7003, sha: sha(3), ref: sha(3), environment: "staging", task: "deploy", creator: { login: "github-actions[bot]" }, created_at: at(2),
+        payload: { requestedBy: "auto", approvedBy: "", runUrl: `https://github.com/${REPO}/actions/runs/555` },
+        statuses: [{ id: 7004, state: "success", description: "Deployed by auto backup=v1.0.0", created_at: at(2), environment_url: `https://github.com/${REPO}/releases/tag/v1.0.1` }],
+      } as never,
+    );
+    const act = await data.getActivityFresh(REPO, 50);
+    const outside = act.filter((e) => e.id.startsWith("deploy-"));
+    expect(outside).toEqual([
+      expect.objectContaining({ id: "deploy-7003", actor: "auto", action: "push", stageId: "staging", commit: sha(3), result: "passed", runId: 555, note: "Published outside Stage Director: v1.0.1." }),
+    ]);
+    expect(act.filter((e) => e.runId === run.id)).toHaveLength(1); // the dashboard's own deploy is not listed twice
+    // Seeded deployments carry no run link (like GitHub's own job-environment records) and stay out.
+    expect(act.some((e) => e.commit === sha(2) && e.id.startsWith("deploy-"))).toBe(false);
+  });
+
   it("only trusts log records the dashboard itself wrote", async () => {
     const { data } = await load();
     // Someone with write access forges an approval record with their own identity.
