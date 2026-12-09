@@ -22,6 +22,7 @@ import { goLiveCheckOf } from "@/lib/goLiveCheck";
 import { GoLiveCheckBanner } from "@/components/GoLiveCheckBanner";
 import { isRefusedNote } from "@/lib/refusal";
 import { UnsavedWorkBanner } from "@/components/UnsavedWorkBanner";
+import { FoldedBanners } from "@/components/FoldedBanners";
 import { BuildFromTag } from "@/components/BuildFromTag";
 import { commitLabel, wording } from "@/lib/wording";
 
@@ -93,11 +94,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             <Banner key={f.id} kind={isRefusedNote(f.note) ? "refused" : "undid"} title={`${stageNameOf(f.stageId)} ${verbOf(f)}`} detail={f.note && !f.note.startsWith("http") ? f.note : "The run on GitHub failed. Nothing new is on this stage."} action={{ label: "Why?", href: `${base}/history${q}` }} />
           )
         ))}
-        {p.extras.safetyNetUndid && <Banner kind="undid" title="Safety net undid an update" detail={p.extras.safetyNetUndid} action={{ label: "Why?", href: `${base}/history${q}` }} />}
-        {w.siteTools && liveSync.length > 0 && <Banner kind="sync" title="Out of sync" detail={`Someone changed ${liveSync.length} file on the ${last.name.toLowerCase()} directly`} action={{ label: "Look", href: `${base}/toolbox${q}#sync` }} />}
-        {liveRunning && <Banner kind="sync" title={`${last.name}: ${runningHeadline(liveRunning, p.config.branch)}`} detail={`${runningDetail(liveRunning)}. Putting live from here still needs the usual approval.`} />}
-        {p.extras.quietHours && <Banner kind="quiet" title="Quiet hours" detail={p.extras.quietHours} />}
-        {p.extras.stagingReady && middle && <Banner kind={p.waiting.length > 0 ? "pending" : "ready"} title={`${middle.name} is ready to look at`} detail={`${p.waiting.length} ${p.waiting.length === 1 ? "change" : "changes"} not on ${last.name.toLowerCase()} yet`} action={{ label: "Open", href: middle.url ?? "#" }} />}
+        <FoldedBanners>
+          {p.extras.safetyNetUndid && <Banner kind="undid" title="Safety net undid an update" detail={p.extras.safetyNetUndid} action={{ label: "Why?", href: `${base}/history${q}` }} />}
+          {w.siteTools && liveSync.length > 0 && <Banner kind="sync" title="Out of sync" detail={`Someone changed ${liveSync.length} file on the ${last.name.toLowerCase()} directly`} action={{ label: "Look", href: `${base}/toolbox${q}#sync` }} />}
+          {liveRunning && <Banner kind="sync" title={`${last.name}: ${runningHeadline(liveRunning, p.config.branch)}`} detail={`${runningDetail(liveRunning)}. Putting live from here still needs the usual approval.`} />}
+          {p.extras.quietHours && <Banner kind="quiet" title="Quiet hours" detail={p.extras.quietHours} />}
+        </FoldedBanners>
       </div>
 
       {local && <LocalWorkCard work={local} mainBranch={p.config.branch} />}
@@ -164,14 +166,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         />
       )}
 
-      <section aria-labelledby="changes-title" className="flex flex-col gap-3">
+      <details open={n <= 1} className="flex flex-col gap-3">
+        <summary className="flex min-h-[52px] cursor-pointer items-center justify-between gap-3">
         <h2 id="changes-title" className="text-xl font-semibold">
           On {middle?.name.toLowerCase() ?? first.name.toLowerCase()}, not on {last.name.toLowerCase()} yet <span className="text-base font-medium text-muted">· {n} {n === 1 ? "change" : "changes"}{liveUnknown ? ` · ${last.name.toLowerCase()} not checked` : ""}</span>
         </h2>
+        {n > 1 ? <Chevron /> : null}
+        </summary>
         {liveUnknown && <p className="rounded-xl bg-amber-soft p-6 text-soft">Stage Director has never deployed or checked {last.name.toLowerCase()}, so it cannot tell exactly what is new there. Below are {middle?.name.toLowerCase() ?? "main"}&apos;s latest changes; {w.isApp ? `releasing to users sends the ${middle?.name.toLowerCase() ?? "main"} version` : `putting ${last.name.toLowerCase()} live sends everything on ${middle?.name.toLowerCase() ?? "main"}`}.</p>}
         {!liveUnknown && n === 0 && <p className="rounded-xl bg-card p-6 text-muted">Nothing waiting. {last.name} matches {middle?.name.toLowerCase() ?? "main"}.</p>}
         {p.waiting.map((c, i) => (
-          <details key={c.pr || c.commit} open={i === 0} className="rounded-xl bg-card border border-line">
+          <details key={c.pr || c.commit} open={n === 1 && i === 0} className="rounded-xl bg-card border border-line">
             <summary className="flex min-h-[60px] items-center gap-3.5 px-5">
               <span className="flex-1 text-lg font-semibold">{c.title}</span>
               <span className="text-sm font-medium text-muted">{c.pr ? `PR #${c.pr}` : `commit ${c.commit?.slice(0, 7)}`}</span>
@@ -187,7 +192,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             </div>
           </details>
         ))}
-      </section>
+      </details>
 
       <RunOverlay repo={p.repo} stageIds={[last.id]}>
       <section aria-labelledby="live-title" className="flex flex-col gap-4 rounded-xl border border-dashed border-line-strong bg-card p-5 sm:p-6">
@@ -247,6 +252,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
       </section>
       </RunOverlay>
 
+      <details className="flex flex-col gap-3 rounded-xl bg-card px-5 py-3 border border-line">
+      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 font-semibold">
+        <span>Pin a version and runners{runners.some((r) => r.warnings.length > 0) ? " · runners need a look" : ""}</span>
+        <Chevron />
+      </summary>
       <section aria-labelledby="pin-title" className="flex flex-col gap-3 rounded-xl bg-card p-5 border border-line sm:p-6">
         <div>
           <h2 id="pin-title" className="text-xl font-semibold">Pin a version</h2>
@@ -272,6 +282,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         <div className="pt-2 text-[15px] text-soft">
           <RunnersPanel reports={runners} showProject={false} />
         </div>
+      </details>
       </details>
     </Page>
   );
