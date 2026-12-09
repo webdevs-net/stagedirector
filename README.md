@@ -253,6 +253,20 @@ Clear the cache, save a backup, copy live to staging, update plugins. Plus the s
 
 ---
 
+## Single-use runners: nothing sits idle
+
+Runners can start only when there is work. A small launcher on the runner machine checks GitHub about once a minute. When a job is waiting for one of its labels, it starts a fresh runner with a single-use (just-in-time) config. That runner takes that one job, exits and is removed. Between jobs no runner process runs and none is registered on GitHub.
+
+- **One job, then gone.** Every job gets a clean runner: nothing left over from the last run, no saved registration on disk. A runner that never gets a job is stopped and removed from GitHub after a few minutes.
+- **Two kinds.** A Docker runner is a `docker run --rm` of the `stagedirector-runner` image (`engine/compose/`), with memory, CPU and process limits, capabilities dropped and no Docker socket. A native runner runs on the host itself, for jobs that need it (Xcode, code signing), at background priority.
+- **Host aliases come with it.** Each project's SSH `config` and `known_hosts` folder is mounted into the runner and installed before the job starts, so deploy scripts can use aliases such as `ssh hostinger`. Private keys never live on the runner machine: the job gets the key from its GitHub Environment secret, and the live key only after a code owner approves.
+- **The dashboard still sees it.** Because nothing is registered between jobs, the launcher writes the labels it serves to `~/.stagedirector/ondemand.json`. While that file is fresh, those labels count as an online runner ("on demand"), so runs start and the runner check stays green. A stale file means the launcher stopped, and those labels show as offline again.
+- **Always-on runners still work.** A registered runner (`docker compose up -d` in `engine/compose/`) counts as before. Use one for a project whose jobs must start without waiting the up-to-a-minute for the launcher.
+
+The heartbeat file format, the always-on setup and troubleshooting are in [`engine/runner/README.md`](engine/runner/README.md).
+
+---
+
 ## Try it in a minute
 
 ```bash
