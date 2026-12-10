@@ -87,6 +87,10 @@ describe("row kinds", () => {
     expect(p.empty).toBe("2026-12-02T20:07:00Z");
     expect(p.export).toBeNull();
     expect(parseContentPreview(["STAGEDIRECTOR_CONTENT_EMPTY="]).empty).toBe("the last push");
+    // The workflow's own script is echoed into the log; it must not become the "since" text.
+    const echoed = `EMPTY="$( { grep -oE '^STAGEDIRECTOR_CONTENT_EMPTY=.*$' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -d '\\r' | cut -c1-80)"`;
+    expect(parseContentPreview([echoed]).empty).toBeNull();
+    expect(parseContentPreview([echoed, "2026-12-10T18:00:00Z STAGEDIRECTOR_CONTENT_EMPTY=2026-12-02T20:07:00Z"]).empty).toBe("2026-12-02T20:07:00Z");
   });
 });
 

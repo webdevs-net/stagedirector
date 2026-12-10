@@ -50,7 +50,9 @@ export const PREVIEW_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const EXPORT = /STAGEDIRECTOR_CONTENT_EXPORT=(\S+)\s*$/;
 const SHA = /STAGEDIRECTOR_CONTENT_SHA=([0-9a-f]{64})\s*$/;
 const ITEM = /STAGEDIRECTOR_CONTENT_ITEM=([a-z-]+)\t([^\t]*)\t([^\t]*)\t?([^\t]*)\t?(.*)$/;
-const EMPTY = /STAGEDIRECTOR_CONTENT_EMPTY=(.*)$/;
+// The value is a time or plain words (the workflow keeps only these characters, 80 at most). Anything else is the
+// workflow's own script text echoed into the log (grep patterns, quotes, $): not a report from the command.
+const EMPTY = /STAGEDIRECTOR_CONTENT_EMPTY=([A-Za-z0-9 :.+_/-]{0,80})\s*$/;
 /**
  * The old name `type-clash` meant "the same id is a different kind of content on live" (e.g. a form entry or an
  * attachment). Writing such a row would overwrite what live has under that id, so until a command prints the new
