@@ -3,6 +3,7 @@ import { Banner } from "@/components/Banner";
 import { loadProject, type PageProps } from "@/components/load";
 import { Button, ButtonLink, Card, Chevron, Icon, Page } from "@/components/ui";
 import { UpdateStagingButton } from "@/components/UpdateStagingButton";
+import { extraStages } from "@/lib/extraStages";
 import { StagingCard } from "@/components/StagingCard";
 import { RunOverlay } from "@/components/runs/RunOverlay";
 import { LocalWorkCard } from "@/components/LocalWorkCard";
@@ -32,6 +33,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
   const first = stages[0];
   const last = stages[stages.length - 1];
   const middle = stages.length > 2 ? stages[stages.length - 2] : null;
+  const extras = middle ? extraStages(stages) : [];
   const st = (id: string) => p.stages.find((s) => s.stageId === id);
   const isOwner = viewer.role === "code-owner";
   const approved = !!p.extras.approval;
@@ -146,6 +148,33 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         </Card>
         </RunOverlay>
       )}
+
+      {extras.map((x) => (
+        <RunOverlay key={x.id} repo={p.repo}>
+          <Card aria-label={x.name} className="flex flex-col gap-5">
+            <StagingCard
+              name={x.name}
+              branch={`the ${p.config.branch} branch`}
+              url={x.url}
+              running={st(x.id)?.running ?? null}
+              behindBy={st(x.id)?.behindBy ?? 0}
+              commit={st(x.id)?.commit ?? null}
+              deployedAt={st(x.id)?.deployedAt ?? null}
+              pinned={!!st(x.id)?.pinned}
+              version={st(x.id)?.version ?? null}
+              openLabel={`Open ${x.name.toLowerCase()}`}
+            />
+            {st(x.id)?.pinned ? (
+              <p className="flex min-h-[60px] items-center justify-center gap-2 rounded-xl bg-amber-soft px-5 text-center text-lg font-semibold text-amber-ink">
+                <Icon name="lock" /> {x.name} is pinned, so it won&apos;t update. Unpin it below to update again.
+              </p>
+            ) : (
+              <UpdateStagingButton repo={p.repo} stageId={x.id} label={`Update ${x.name.toLowerCase()} from the ${p.config.branch} branch`}
+                quiet={!!st(x.id)?.commit && (st(x.id)?.behindBy ?? 0) === 0 && !st(x.id)?.running} />
+            )}
+          </Card>
+        </RunOverlay>
+      ))}
 
       {hasContent && middle && (
         <ContentCard
