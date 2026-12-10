@@ -31,7 +31,7 @@ export function RunLog({ repo, repoSlug, stageId, initial }: { repo: string; rep
       {log.url && (
         <a href={log.url} target="_blank" rel="noreferrer" className="mx-6 mb-2 inline-block font-medium text-blue-fg underline">Open this run on GitHub</a>
       )}
-      <pre className="mx-4 mb-4 max-h-[480px] overflow-auto rounded-lg bg-code p-4 font-mono text-[13px] leading-relaxed text-[#e3e4ea]">{log.lines.join("\n")}</pre>
+      <pre className="mx-4 mb-4 max-h-[480px] overflow-auto rounded-lg bg-code p-4 font-mono text-[13px] leading-relaxed text-[#ece8df]">{log.lines.join("\n")}</pre>
     </details>
   );
 }

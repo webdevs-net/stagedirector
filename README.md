@@ -1,6 +1,6 @@
 <div align="center">
 
-# <img src="public/brand/stage-director-logo-teal.svg" alt="" width="40" height="40" align="center"> Stage Director
+# <img src="public/brand/stage-director-logo-charcoal.svg" alt="" width="40" height="40" align="center"> Stage Director
 
 ### Nothing reaches live until the right person says yes.
 
