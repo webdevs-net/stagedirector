@@ -14,6 +14,7 @@ import { refusalOfRun } from "./runs";
 import { refusalFromNote, refusalNote } from "@/lib/refusal";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
+import { launchStarter } from "./starter";
 import { parseApplyResult, parseContentPreview, previewState, SELECTABLE_KINDS, type ApplyResult, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
@@ -383,6 +384,8 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
     if (e instanceof Error && /workflow file is too old to apply/.test(e.message)) return { ok: false, status: 409, error: e.message };
     throw e;
   }
+  // A runner that only exists for one job (starters.json): start it now that the run is queued. Nothing polls.
+  launchStarter(input.repo, runnerLabel);
   const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})${input.contentIds ? `, ${input.contentIds.split(",").length} ticked rows` : ""}` : base.note;
   const event = await store.append(input.repo, { ...base, note, commit, action: EVENT_ACTION[input.action], result: "queued" });
   return { ok: true, recordedAs: "action", event };
