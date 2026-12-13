@@ -5,7 +5,7 @@ import { Button, ButtonLink, Card, Chevron, Icon, Page } from "@/components/ui";
 import { UpdateStagingButton } from "@/components/UpdateStagingButton";
 import { extraStages } from "@/lib/extraStages";
 import { StagingCard } from "@/components/StagingCard";
-import { LocalWorkCard } from "@/components/LocalWorkCard";
+import { LocalWorkCard, LocalWorkFolded, LocalWorkNote, localNeedsLook } from "@/components/LocalWorkCard";
 import { readLocalWork } from "@/lib/local/git";
 import { runningDetail, runningHeadline } from "@/components/runningText";
 import { PinButton } from "@/components/PinButton";
@@ -104,7 +104,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         </FoldedBanners>
       </div>
 
-      {local && <LocalWorkCard work={local} mainBranch={p.config.branch} />}
+      {/* Local checkout: a full card up here only when it needs a look; otherwise one folded line further down. */}
+      {local && localNeedsLook(local) && <LocalWorkCard work={local} mainBranch={p.config.branch} />}
 
       {middle && (
         <Card aria-labelledby="work-title" className="flex flex-col gap-5">
@@ -140,8 +141,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           ) : w.isApp ? (
             <BuildFromTag repo={p.repo} stageId={middle.id} stageName={middle.name} tags={tags} current={st(middle.id)?.commit ?? null} />
           ) : (
-            <UpdateStagingButton repo={p.repo} stageId={middle.id} label={`Update ${middle.name.toLowerCase()} from the ${p.config.branch} branch`}
-              quiet={!!st(middle.id)?.commit && (st(middle.id)?.behindBy ?? 0) === 0 && !midRunning} />
+            <div className="flex flex-col gap-2.5">
+              <UpdateStagingButton repo={p.repo} stageId={middle.id} label={`Update ${middle.name.toLowerCase()} from the ${p.config.branch} branch`}
+                quiet={!!st(middle.id)?.commit && (st(middle.id)?.behindBy ?? 0) === 0 && !midRunning} />
+              {local && <LocalWorkNote work={local} mainBranch={p.config.branch} />}
+            </div>
           )}
         </Card>
       )}
@@ -274,6 +278,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         </p>
         {realRole === "code-owner" && <PreviewToggle base={base} sp={sp} current={isOwner ? "code-owner" : "developer"} />}
       </section>
+
+      {local && !localNeedsLook(local) && <LocalWorkFolded work={local} mainBranch={p.config.branch} />}
 
       <details className="flex flex-col gap-3 rounded-xl bg-card px-5 py-3 border border-line">
       <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 font-semibold">

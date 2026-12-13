@@ -1,5 +1,6 @@
+import type { LocalWork } from "@/lib/local/parse";
 import { Banner } from "@/components/Banner";
-import { LocalWorkCard } from "@/components/LocalWorkCard";
+import { LocalWorkCard, LocalWorkFolded, LocalWorkNote } from "@/components/LocalWorkCard";
 import { StagingCard } from "@/components/StagingCard";
 import { UnsavedWorkBanner } from "@/components/UnsavedWorkBanner";
 import { BackLink, Button, Card, Eyebrow, Page } from "@/components/ui";
@@ -8,7 +9,7 @@ import { Icon } from "@/components/ui";
 /** Demo data: every status colour on the project page, side by side. Nothing here runs anything. */
 export default function StatesPage() {
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  const local = { path: "/Users/you/Sites/site", branch: "main", head: "ea92dd0abc", upstream: "origin/main", files: [], unpushed: [], behind: 0, pushCommand: "git push" };
+  const local: LocalWork = { path: "/Users/you/Sites/site", branch: "main", head: "ea92dd0abc", upstream: "origin/main", files: [], unpushed: [], behind: 0, pushCommand: "git push" };
   return (
     <Page>
       <BackLink href="/" label="All projects" />
@@ -37,7 +38,11 @@ export default function StatesPage() {
       </div>
 
       <h2 className="text-xl font-semibold">On this computer</h2>
-      <LocalWorkCard work={local} mainBranch="main" />
+      <p className="text-[15px] text-muted">Quiet case (nothing, or only uncommitted files): one folded line low on the page, plus a note under the update button.</p>
+      <LocalWorkFolded work={local} mainBranch="main" />
+      <LocalWorkFolded work={{ ...local, branch: "feat/new-gallery", files: [{ path: "wp-content/themes/site/header.php", state: "changed" }, { path: "notes.md", state: "new" }] }} mainBranch="main" />
+      <LocalWorkNote work={{ ...local, branch: "feat/new-gallery", files: [{ path: "wp-content/themes/site/header.php", state: "changed" }, { path: "notes.md", state: "new" }] }} mainBranch="main" />
+      <p className="text-[15px] text-muted">Needs a look (commits not pushed, or a conflict): the full card near the top.</p>
       <LocalWorkCard work={{ ...local, unpushed: [{ sha: "1234567abc", subject: "Fix the footer" }, { sha: "89abcdef12", subject: "New hub page" }] } as never} mainBranch="main" />
 
       <h2 className="text-xl font-semibold">Staging card</h2>
