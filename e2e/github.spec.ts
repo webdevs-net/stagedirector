@@ -82,7 +82,8 @@ test("pin goes through the workflow and then blocks updates", async ({ page, req
   await dispatched(request, "pin", "staging");
   await ctl(request, "finish");
   await page.reload();
-  await expect(page.getByText(/Staging is pinned/)).toBeVisible();
+  // Pages render from the cache first and refresh in the background (0.7.1): the pin can take until the next poll.
+  await expect(page.getByText(/Staging is pinned/)).toBeVisible({ timeout: 20_000 });
 });
 
 test("approve on review, then put live", async ({ page, request }) => {
