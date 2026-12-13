@@ -29,7 +29,7 @@ Tailwind) on top of self-hosted GitHub Actions runners.
 
 ## Versions and branches
 
-- Version lives in `package.json` and follows SemVer; history is in `CHANGELOG.md`.
+- Version lives in `package.json`; history is in `CHANGELOG.md`. Rule while 0.x (owner, 2026-12-12; also at the top of `CHANGELOG.md`): bump the **last number** (0.7.0 → 0.7.1) for every release that needs nothing from the projects using it, fixes and features alike; bump the **middle number** (0.7.x → 0.8.0) when a release breaks something, asks projects to act (copy a new workflow file, change `stagedirector.yml`, update the runner), or the owner wants to mark a big step. Each series starts at `.0`.
 - Every PR adds a line under **Unreleased** in `CHANGELOG.md`.
 - Release: bump with `npm version <x.y.z> --no-git-tag-version`, move the Unreleased notes under the new number, merge to `main`, then tag `v<x.y.z>` on the merge commit and publish a GitHub release from the changelog section.
 - Branches: `dev` for everyday work, `main` by pull request only (checks must pass), `live` by pull request only. Nobody pushes to `live` directly. Never force-push or delete these branches.

@@ -1,10 +1,16 @@
 # Changelog
 
-Stage Director follows [Semantic Versioning](https://semver.org/). While the version is 0.x,
-a minor bump (0.6.0) can include breaking changes; a patch bump (0.5.1) is fixes only.
+Version numbers read x.y.z. While the version is 0.x (owner's rule, 2026-12-12):
+
+- **Last number (0.7.1, 0.7.2 …)**: every release that needs nothing from the people and projects using it. Fixes and new features alike.
+- **Middle number (0.8.0)**: a release that breaks something, or asks projects to act (copy a new workflow file, change `stagedirector.yml`, update the runner), or a big step the owner wants to mark. Each series starts at `.0`.
+- From 1.0 on, the first number takes over the breaking changes, as in [Semantic Versioning](https://semver.org/).
+
 Add notes under **Unreleased** in every PR; they move under a version number on release.
 
 ## Unreleased
+
+- Version rule: the last number now counts every release that needs nothing from the projects using it, features included; the middle number is for breaking changes, for releases that ask projects to act, and for big steps.
 
 ## 0.7.0 - 2026-12-12
 
