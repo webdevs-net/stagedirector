@@ -477,8 +477,33 @@ jobs:
             --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             '{run:$run, repo:$repo, stage:$stage, commit:$commit, action:$action, by:$by, state:$state, step:$step, at:$at, url:$url}' >> "$f" || true
 
+      # A self-hosted runner that keeps its work folder (a native runner) already has the repository:
+      # fetch and switch there (~1 s) instead of the full checkout (~5 s plus its clean-up step). Anything
+      # unusual (no .git yet, another remote, a failed fetch) leaves ok unset and the full checkout runs.
+      # Not on the last stage (live) unless the repository variable STAGEDIRECTOR_FAST_CHECKOUT is "all".
+      - name: Check out ${{ needs.gate.outputs.commit }} (kept work folder)
+        id: fastco
+        if: steps.fresh.outputs.go == 'true' && runner.environment == 'self-hosted' && (needs.gate.outputs.is_last != 'true' || vars.STAGEDIRECTOR_FAST_CHECKOUT == 'all') && vars.STAGEDIRECTOR_FAST_CHECKOUT != 'off'
+        continue-on-error: true
+        env:
+          COMMIT: ${{ needs.gate.outputs.commit }}
+          TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [ -d .git ] || { echo "No kept work folder yet: the full checkout runs."; exit 0; }
+          url="$(git config --get remote.origin.url || true)"
+          [ "${url%.git}" = "$REPO_URL" ] || { echo "Work folder holds another repository: the full checkout runs."; exit 0; }
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="$auth" fetch --quiet --prune --prune-tags --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+          git checkout --quiet --force --detach "$COMMIT"
+          git clean -ffdxq
+          [ "$(git rev-parse HEAD)" = "$COMMIT" ]
+          echo "Checked out $COMMIT in the kept work folder."
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
       - name: Check out ${{ needs.gate.outputs.commit }}
-        if: steps.fresh.outputs.go == 'true'
+        if: steps.fresh.outputs.go == 'true' && steps.fastco.outputs.ok != 'true'
         uses: actions/checkout@v5
         with:
           ref: ${{ needs.gate.outputs.commit }}

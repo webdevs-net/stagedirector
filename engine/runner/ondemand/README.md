@@ -45,3 +45,9 @@ missing archive is downloaded by the runner as before. Photosurgeon: action down
 `"prewarm": ["owner/repo", ...]` in ondemand.json: opening that project's page in the dashboard starts its
 gate and stage runners (stopped after 3 min unused), so a press finds them online. Photosurgeon: Check rules
 started 5 s after the press instead of 10-75 s.
+
+## Priority
+
+Native runners run at background priority (`taskpolicy -b`): disk and CPU are throttled hard, so a stuck job
+cannot slow the Mac, but "Set up job" takes ~10 s. `"priority": "utility"` on a native spec uses
+`taskpolicy -c utility` instead: lighter throttling, still below anything interactive.

@@ -233,9 +233,12 @@ def start(gh, repo, kind, spec, idle_s=None, why="queued job"):
     else:
         d = spec["dir"]
         out = open(os.path.join(STATE, name + ".out"), "w")
-        # Background priority: throttled CPU and I/O, so a stuck runner cannot take over the Mac.
+        # Background priority by default: throttled CPU and I/O, so a stuck runner cannot take over the Mac.
+        # "priority": "utility" (ondemand.json) is lighter throttling: set-up and checkout run ~2x faster,
+        # and a runaway job is still below anything interactive.
+        prio = ["-c", "utility"] if spec.get("priority") == "utility" else ["-b"]
         env = {**os.environ, **({"ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE": ACTION_CACHE} if os.path.isdir(ACTION_CACHE) else {})}
-        p = subprocess.Popen(["/usr/sbin/taskpolicy", "-b", "/usr/bin/nice", "-n", "10", "./run.sh", "--jitconfig", cfg],
+        p = subprocess.Popen(["/usr/sbin/taskpolicy", *prio, "/usr/bin/nice", "-n", "10", "./run.sh", "--jitconfig", cfg],
                              cwd=d, env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         rec["pid"] = p.pid
     json.dump(rec, open(os.path.join(STATE, "running", name + ".json"), "w"))
