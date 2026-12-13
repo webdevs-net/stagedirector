@@ -146,6 +146,15 @@ def alive(rec):
     if rec["kind"].startswith("docker"):
         r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", rec["name"]], capture_output=True, text=True)
         return r.stdout.strip() == "true"
+    # A native runner this process started and that has exited is a zombie until we reap it, and a zombie
+    # still answers kill(0): the fast loop (minutes long) then took a finished runner for one still waiting
+    # and started none for the next job, which waited for the 60 s tick.
+    try:
+        pid, _ = os.waitpid(rec["pid"], os.WNOHANG)
+        if pid == rec["pid"]:
+            return False
+    except ChildProcessError:
+        pass  # not our child (started by an earlier tick): kill(0) below is enough
     try:
         os.kill(rec["pid"], 0)
         return True
@@ -365,9 +374,11 @@ def fast_loop(gh, conf, served, lock):
             alive_here = [r for r in records() if r["repo"] == repo]
             wanted_kinds = {k for k, s in conf["repos"][repo].items() if {l.lower() for l in s["labels"]} & set(w["labels"])}
             if not jobs and not alive_here and wanted_kinds <= set(st.get(f"{repo}@{w.get('at')}", [])):
+                # Remove it only if it is still this want: a newer press may have replaced the file meanwhile.
                 try:
-                    os.remove(w["_file"])
-                except OSError:
+                    if json.load(open(w["_file"])).get("at") == w.get("at"):
+                        os.remove(w["_file"])
+                except (OSError, ValueError):
                     pass
                 log(f"{repo}: want done ({int(time.time() - t0)} s fast loop)")
         st = save_want_state(st, wants)
