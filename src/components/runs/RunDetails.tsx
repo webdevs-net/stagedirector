@@ -46,7 +46,7 @@ export function RunDetails({ repo, stageId, stageName, demo, checkable }: { repo
             {i === current && refused && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-amber-soft text-amber-fg"><Icon name="alert" size={16} /></span>}
             {i === current && !refused && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-blue"><span className="run-dot h-2.5 w-2.5 rounded-full bg-card" /></span>}
             {i > current && <span className="h-[30px] w-[30px] rounded-full border border-line" />}
-            {s}
+            {s}{i === current && r?.stepDetail ? <span className="font-normal text-muted"> ({r.stepDetail})</span> : null}
             <span className="sr-only">{i < current ? "(done)" : i === current ? (refused ? "(stopped here)" : "(in progress)") : refused ? "(not done)" : "(waiting)"}</span>
           </li>
         ))}

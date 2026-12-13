@@ -310,6 +310,8 @@ export interface ActiveRun {
   startedAt: number;      // epoch ms
   step: number;           // index into RUN_STEPS
   steps: string[];
+  /** What the current step is doing, from the command's own report (e.g. "1,204 of 2,747"); content runs only. */
+  stepDetail?: string;
   progress: number;       // 0..100
   /** "refused": stopped before it changed anything on the stage (src/lib/refusal.ts); not a failure to undo. */
   state: "running" | "passed" | "failed" | "stopped" | "refused";
