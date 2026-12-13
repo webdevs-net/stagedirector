@@ -9,7 +9,7 @@ import { ContentStepper } from "@/components/ContentStepper";
 import { LocalTime } from "@/components/LocalTime";
 
 /**
- * Push content (pages and posts) from staging to live. Step 1, Preview: export staging, dry run on live.
+ * Push content (pages and posts, photos, galleries: any rows the site's scripts define) from staging to live. Step 1, Preview: export staging, dry run on live.
  * Step 2, Apply: a code owner writes exactly that export to live. Nothing here changes live but Apply.
  */
 export default async function ContentPushPage({ params, searchParams }: PageProps) {
@@ -41,7 +41,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
       <ProjectNav name={p.config.name} base={base} q={q} active="toolbox" />
       <h1 className="text-3xl font-semibold">Push content to {live.name.toLowerCase()}</h1>
       <p className="text-muted">
-        Pages and posts move from the stage before {live.name} to {live.name}. Members, sign-ups and form entries on {live.name} are never touched.
+        Content (pages and posts, or whatever rows the site&apos;s scripts list, such as photos and galleries) moves from the stage before {live.name} to {live.name}. Members, sign-ups and form entries on {live.name} are never touched.
         First a preview shows what would change; then a code owner applies exactly that preview. Every row the apply changes is backed up first.
       </p>
 
@@ -71,7 +71,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
           {!applied && state === "empty" && found ? (
             <section className="flex flex-col gap-1 rounded-xl bg-card p-5 border border-line">
               <h2 className="text-xl font-semibold">Nothing new on {before?.name.toLowerCase() ?? "staging"} since <LocalTime value={found.preview.empty} /></h2>
-              <p className="text-muted">The preview found no pages or posts to push, so there is nothing to apply. Change something on {before?.name.toLowerCase() ?? "staging"} and make a new preview.</p>
+              <p className="text-muted">The preview found nothing to push, so there is nothing to apply. Change something on {before?.name.toLowerCase() ?? "staging"} and make a new preview.</p>
             </section>
           ) : null}
           <ContentPushButtons

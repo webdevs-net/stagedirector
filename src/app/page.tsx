@@ -11,9 +11,9 @@ export default async function HomePage() {
     <Page width="max-w-[1080px]">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-teal text-white">
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#1c1c1e]">
             {/* eslint-disable-next-line @next/next/no-img-element -- static SVG brand mark */}
-            <img src="/brand/stage-director-logo-white.svg" alt="Stage Director" width={30} height={30} />
+            <img src="/brand/stage-director-logo-gold.svg" alt="Stage Director" width={30} height={30} />
           </div>
           <div>
             <p className="text-base text-muted">Good afternoon, {viewer.name}</p>

@@ -170,8 +170,19 @@ never replaces staging's database): Example Site `scripts/copy-live-to-staging.s
 
 ## `tools.pushContent` (Push content to live)
 
-Moves content (pages and posts) from the stage before live to the last stage, in two runs started from the
-toolbox's **Push content to live** page. Both run on the last stage only, which must be `pushers: code-owners`.
+Moves content from the stage before live to the last stage, in two runs started from the toolbox's **Push
+content to live** page. Both run on the last stage only, which must be `pushers: code-owners`.
+
+"Content" is whatever rows the site's scripts define: `<type>` below is free text that the dashboard only shows,
+groups and counts by (it never decides anything from it). A WordPress site moves pages and posts (types `page`,
+`post`). Photosurgeon also moves its photo data: types `attachment` (a photo's caption and tags), `gallery`, `menu`
+and `image-files` (one row, id `0`, for metadata written into the image files). The Overview card counts rows by
+type ("2,747 photos, 43 galleries, 1 menu, 1 image-files changed"; `attachment` is shown as photos, a type it does
+not know as written), and the review page groups each kind's rows by type, with a tick box for each group.
+Ids are strings: `0` is a valid id.
+
+Apply time counts against the stage's `timeoutMinutes`, like a deploy: an apply that writes thousands of rows (or
+rewrites image files) must fit in it, or the run is stopped part-way. Raise `timeoutMinutes` or apply in parts.
 
 **Preview** (`action: content-preview`, `tools.pushContent.preview`). Exports the stage before live and
 dry-runs the import on this stage. It must change nothing on this stage. It must print, each on its own line:

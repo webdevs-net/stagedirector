@@ -19,6 +19,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // (commit statuses + starting workflow runs). Set AUTH_GITHUB_SCOPE=read:user for a
   // read-only dashboard. The token stays in the encrypted session cookie, server side only.
   providers: authConfigured ? [GitHub({ authorization: { params: { scope: process.env.AUTH_GITHUB_SCOPE || "read:user repo" } } })] : [],
+  // Built-in sign-in page: palette A (gold on charcoal), see CLAUDE.md "Brand & design system".
+  theme: { colorScheme: "dark", brandColor: "#e8c547", buttonText: "#1c1c1e", logo: "/brand/stage-director-logo-gold.svg" },
   session: { strategy: "jwt" },
   callbacks: {
     jwt({ token, profile, account }) {

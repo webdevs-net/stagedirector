@@ -1,5 +1,5 @@
 /**
- * Push content (pages and posts) from staging to live, in two steps (engine/contract.md "tools.pushContent"):
+ * Push content (pages and posts, or any rows the site's scripts define) from staging to live, in two steps (engine/contract.md "tools.pushContent"):
  *
  *  1. Preview (`action: content-preview`): exports staging's content and dry-runs the import on live.
  *     The command prints marker lines the workflow keeps in the run's log:
@@ -216,3 +216,48 @@ export function parseApplyResult(lines: string[]): ApplyResult {
 export function writtenRows(items: ContentItem[], ticked: string[] | null): ContentItem[] {
   return ticked ? items.filter((i) => ticked.includes(i.id) && SELECTABLE_KINDS.includes(i.kind)) : items.filter((i) => i.kind === "update" || i.kind === "create");
 }
+
+/**
+ * Row types. `<type>` is free text from the site's scripts: WordPress pages and posts, or (Photosurgeon) attachment,
+ * gallery, menu and image-files. The dashboard groups and counts by it and never decides anything from it.
+ */
+const TYPE_WORDS: Record<string, [string, string]> = {
+  attachment: ["photo", "photos"],
+  gallery: ["gallery", "galleries"],
+  page: ["page", "pages"],
+  post: ["post", "posts"],
+  menu: ["menu", "menus"],
+  "": ["row", "rows"],
+};
+
+/** "1 photo", "2,747 photos", "43 galleries"; a type it does not know is shown as written ("1 image-files"). */
+export function typeCount(type: string, n: number): string {
+  const w = TYPE_WORDS[type];
+  return `${n.toLocaleString("en-US")} ${w ? w[n === 1 ? 0 : 1] : type}`;
+}
+
+/** A group's heading: "Photos", "Galleries", or the type as written. */
+export function typeHeading(type: string): string {
+  const w = TYPE_WORDS[type];
+  return w ? w[1][0].toUpperCase() + w[1].slice(1) : type;
+}
+
+export interface TypeGroup<T extends { type: string } = ContentItem> { type: string; rows: T[] }
+
+/** Rows grouped by type, largest group first (ties keep the preview's order). Ids stay strings: "0" is a row. */
+export function groupByType<T extends { type: string }>(rows: T[]): TypeGroup<T>[] {
+  const groups = new Map<string, T[]>();
+  for (const r of rows) {
+    const g = groups.get(r.type);
+    if (g) g.push(r); else groups.set(r.type, [r]);
+  }
+  return [...groups].map(([type, rs]) => ({ type, rows: rs })).sort((a, b) => b.rows.length - a.rows.length);
+}
+
+/** How many rows of each type a person may apply, largest first: what the Overview card counts. */
+export function changeTypes(items: ContentItem[]): { type: string; n: number }[] {
+  return groupByType(items.filter((i) => SELECTABLE_KINDS.includes(i.kind))).map((g) => ({ type: g.type, n: g.rows.length }));
+}
+
+/** A group larger than this starts folded on the review page. */
+export const FOLD_GROUP_OVER = 50;

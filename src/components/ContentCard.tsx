@@ -10,7 +10,7 @@ import { cardDetail, cardHeadline, cardNext, type CardFacts } from "@/lib/conten
 import { describeBlockingRun, queuedTitle, whyCannotQueue } from "@/lib/runBlock";
 
 /**
- * Overview card for pushing pages and posts. One primary button: it opens the review page when a good preview
+ * Overview card for pushing content (pages and posts, photos, any rows the site defines). One primary button: it opens the review page when a good preview
  * exists, otherwise it makes the preview (queued behind a run that is going) and opens the review when it ends.
  * Nothing on the card is ever disabled without a sentence beside it.
  */

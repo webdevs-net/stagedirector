@@ -4,6 +4,7 @@ import type { GhJob } from "./progress";
 import { getOctokit, splitRepo } from "./client";
 import { swr } from "./swr";
 import { readOnDemandRunners } from "./ondemand";
+import { readStarterRunners } from "./starter";
 
 // Health of the self-hosted runners a project's stages need (stagedirector.yml
 // `runner:` labels, e.g. "host1"). Read from GET /repos/{owner}/{repo}/actions/runners.
@@ -73,6 +74,7 @@ export async function fetchRunners(gh: Octokit, repo: string): Promise<GhRunner[
     return [
       ...data.runners.map((r) => ({ name: r.name, status: r.status, busy: r.busy, labels: r.labels.map((l) => ({ name: l.name })) })),
       ...readOnDemandRunners(repo),
+      ...readStarterRunners(repo),
     ];
   } catch {
     return null;
