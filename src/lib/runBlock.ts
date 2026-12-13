@@ -82,7 +82,7 @@ export function contentBlock(button: ContentButton, s: ContentState): { text: st
 }
 
 /** The one-line description of what Preview does. */
-export const PREVIEW_HELP = "Exports staging's content (pages and posts, or the rows the site's scripts define) and does a dry run of the import on live. It changes nothing on live.";
+export const PREVIEW_HELP = "Exports staging's content (the rows the site's scripts define) and does a dry run of the import on live. It changes nothing on live.";
 
 type LineRun = Pick<ActiveRun, "id" | "repo" | "kind" | "startedAt" | "by" | "url" | "runId" | "waitingForRunner" | "state">;
 

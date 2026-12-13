@@ -79,6 +79,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
             done={!!applied}
             codeWaiting={p.lastKnown !== null && p.waiting.length > 0}
             approved={!!p.extras.approval}
+            description={p.config.tools?.pushContent?.description}
             stageId={live.id}
             previewRun={found?.ref.runId ?? null}
             canApply={isOwner && !problem}

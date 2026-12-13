@@ -13,7 +13,7 @@ import { CONTENT_KINDS, CONTENT_KIND_LABEL, FOLD_GROUP_OVER, SELECTABLE_KINDS, c
  * row Apply would write, then Apply / Put live (a code owner, on the preview shown, for the ticked rows only).
  * A run started here opens the same run window as every other run (progress, result, and the reason on failure).
  */
-export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes, items, previewHeader, codeWaiting, approved, done = false }: { done?: boolean; codeWaiting: boolean; approved: boolean; repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number; items: ContentItem[]; previewHeader: ReactNode }) {
+export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes, items, previewHeader, codeWaiting, approved, description, done = false }: { done?: boolean; description?: string; codeWaiting: boolean; approved: boolean; repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number; items: ContentItem[]; previewHeader: ReactNode }) {
   const { start, stop, runs, lineFor, refresh, adopt } = useRuns();
   const router = useRouter();
   const { active, waiting } = lineFor(repo);
@@ -125,6 +125,7 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
             </>
           )}
         </div>
+        {description ? <p className="text-[15px] text-muted"><span className="font-medium text-ink">What this site pushes</span> {description}</p> : null}
         <p className="text-[15px] text-muted"><span className="font-medium text-ink">Preview</span> {PREVIEW_HELP}</p>
         {previewRun && !done ? <p className="text-[15px] text-muted"><span className="font-medium text-ink">Step 2</span> {modeLine(mode, picked.size)}</p> : null}
         {previewRun && !done ? <p className="text-[15px] text-muted">{rowsNote}. Tick the rows below to choose what Apply writes.</p> : null}

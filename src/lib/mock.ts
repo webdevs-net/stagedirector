@@ -12,6 +12,7 @@ import type {
   StageStatus,
 } from "./types";
 import { RUN_STEPS, repoToSlug } from "./shared";
+import { contentSteps } from "./runSteps";
 
 export interface Viewer {
   login: string;
@@ -66,7 +67,15 @@ const EXAMPLE_SITE: ProjectConfig = {
       runner: "host1",
     },
   ],
-  tools: { clearCache: "scripts/clear-cache.sh", syncCheck: "scripts/deploy.sh drift", pushContent: { preview: "scripts/content-push.sh preview", apply: "scripts/content-push.sh apply" } },
+  tools: { clearCache: "scripts/clear-cache.sh", syncCheck: "scripts/deploy.sh drift", pushContent: {
+      preview: "scripts/content-push.sh preview",
+      apply: "scripts/content-push.sh apply",
+      // A project's own run window labels and line (engine/contract.md "tools.pushContent"); optional.
+      description: "Moves pages and posts. Never forms, users or settings.",
+      previewSteps: ["Exporting staging's pages and posts", "Dry run on live (nothing changes)"],
+      applySteps: ["Checking the export is the one previewed", "Backing up rows on live", "Writing pages and posts to live", "Making sure the site still loads"],
+    },
+  },
   liveTodo: ["Clear the Divi page styles on the login page", "Repeat any Divi page edits made on staging"],
 };
 
@@ -363,7 +372,7 @@ export async function startRun(repo: string, stageId: string, kind: RunKind): Pr
     kind,
     startedAt: Date.now(),
     step: 0,
-    steps: kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "snapshot" ? ["Starting the backup", "Copying files and database", "Sending to cloud storage"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : kind === "preflight" ? ["Checking staging matches main", "Checking live and staging match", "Checking the backup"] : kind === "content-preview" ? ["Exporting staging's pages and posts", "Dry run on live (nothing changes)"] : kind === "content-apply" ? ["Checking the export is the one previewed", "Backing up rows on live", "Writing pages and posts to live", "Making sure the site still loads"] : RUN_STEPS,
+    steps: kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "snapshot" ? ["Starting the backup", "Copying files and database", "Sending to cloud storage"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : kind === "preflight" ? ["Checking staging matches main", "Checking live and staging match", "Checking the backup"] : kind === "content-preview" || kind === "content-apply" ? contentSteps(kind, p.config) : RUN_STEPS,
     progress: 0,
     state: "running",
     finishedAt: null,

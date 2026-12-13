@@ -1,4 +1,5 @@
 import { RUN_STEPS } from "@/lib/shared";
+import { ownLabelStep } from "@/lib/runSteps";
 
 // Turns a GitHub Actions run's jobs/steps into the four plain steps the
 // screens show. Pure, so it can be tested without GitHub.
@@ -37,7 +38,8 @@ export function plainStepOf(jobName: string, stepName: string): number {
   return 0;
 }
 
-export function mapProgress(jobs: GhJob[], steps: string[] = RUN_STEPS): Progress {
+/** `ownLabels`: the steps are a project's own labels (src/lib/runSteps.ts), placed by `ownLabelStep`. */
+export function mapProgress(jobs: GhJob[], steps: string[] = RUN_STEPS, ownLabels = false): Progress {
   const all = jobs.flatMap((j) => (j.steps ?? []).map((s) => ({ ...s, job: j.name })));
   // Before GitHub reports steps, show the first step with a sliver of progress.
   if (all.length === 0) return { step: 0, progress: jobs.length ? 5 : 2, steps };
@@ -49,6 +51,7 @@ export function mapProgress(jobs: GhJob[], steps: string[] = RUN_STEPS): Progres
   const done = all.filter((s) => s.status === "completed").length;
   const current = all.find((s) => s.status === "in_progress") ?? all.find((s) => s.status !== "completed");
   let step = current ? plainStepOf(current.job, current.name) : steps.length - 1;
+  if (ownLabels && current) step = ownLabelStep(step, steps.length);
   step = Math.min(step, steps.length - 1);
   const progress = Math.max(2, Math.min(99, Math.round((done / total) * 100)));
   return { step, progress, steps };

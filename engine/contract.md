@@ -184,6 +184,37 @@ Ids are strings: `0` is a valid id.
 Apply time counts against the stage's `timeoutMinutes`, like a deploy: an apply that writes thousands of rows (or
 rewrites image files) must fit in it, or the run is stopped part-way. Raise `timeoutMinutes` or apply in parts.
 
+**Labels (optional, display only).** A project can say what its push really does, so the run window and the
+Push content page stop using the general wording. The workflow ignores these keys; only the dashboard reads them.
+
+```yaml
+tools:
+  pushContent:
+    preview: scripts/content-push.sh preview
+    apply: scripts/content-push.sh apply
+    description: Moves photo details, gallery text and the main menu. Never contact forms, users or settings.
+    previewSteps:
+      - Reading photo details and gallery text on staging
+      - Comparing with live (nothing changes)
+    applySteps:
+      - Checking the export is the one previewed
+      - Backing up live's database
+      - Writing photo details and gallery text
+      - Making sure the site still loads
+```
+
+- `description`: one line (at most 300 characters) shown on the Push content page as "What this site pushes".
+- `previewSteps`, `applySteps`: the steps of a preview and an apply run, in order (1 to 12 labels, each at most 120
+  characters). The run window shows them as the run's list, and the current one in its headline.
+- Without them the dashboard says "content": preview "Exporting staging's content", "Dry run on live (nothing
+  changes)"; apply "Checking the export is the one previewed", "Backing up rows on live", "Writing content to
+  live", "Making sure the site still loads".
+- The dashboard sees only the workflow's phases, never what the command is doing inside. With a project's own
+  labels it shows the **first** label while the run is checking and getting ready (the gate), the **second** while
+  the command runs, the **last** while the workflow finishes, and ticks them all when the run passes. So put the
+  check the gate makes first, and the step that takes longest second, if it matters which one shows.
+- Older dashboards refuse a `stagedirector.yml` with these keys (unknown key): update the dashboard first.
+
 **Preview** (`action: content-preview`, `tools.pushContent.preview`). Exports the stage before live and
 dry-runs the import on this stage. It must change nothing on this stage. It must print, each on its own line:
 

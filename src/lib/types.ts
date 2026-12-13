@@ -33,9 +33,11 @@ export interface ProjectConfig {
     syncCheck?: string;       // command, prints changed paths
     copyLiveToStaging?: string;
     snapshot?: string;        // e.g. a Kopia command
-    /** Push content (pages and posts) from staging to live: a preview (export + dry run) and an apply.
-     *  Both run on the last stage; apply only by a code owner, on the export a passed preview showed. */
-    pushContent?: { preview: string; apply: string };
+    /** Push content (the rows the site's scripts define) from staging to live: a preview (export + dry run)
+     *  and an apply. Both run on the last stage; apply only by a code owner, on the export a passed preview showed.
+     *  Optional: `description` (one line on what this site moves) and the run window's step labels
+     *  (`previewSteps`, `applySteps`); without them the dashboard's general wording is shown. */
+    pushContent?: { preview: string; apply: string; description?: string; previewSteps?: string[]; applySteps?: string[] };
     /** Preflight: a read-only "would Put live work right now?" check on the last stage. Exit 0 = ready. */
     preflight?: string;
   };

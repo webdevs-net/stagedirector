@@ -41,7 +41,16 @@ export const projectConfigSchema = z
         copyLiveToStaging: z.string().min(1).optional(),
         snapshot: z.string().min(1).optional(),
         preflight: z.string().min(1).optional(),
-        pushContent: z.object({ preview: z.string().min(1), apply: z.string().min(1) }).strict().optional(),
+        pushContent: z
+          .object({
+            preview: z.string().min(1),
+            apply: z.string().min(1),
+            description: z.string().min(1).max(300).optional(),
+            previewSteps: z.array(z.string().min(1).max(120)).min(1).max(12).optional(),
+            applySteps: z.array(z.string().min(1).max(120)).min(1).max(12).optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),
