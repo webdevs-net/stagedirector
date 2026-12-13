@@ -136,3 +136,52 @@ describe("workflow knows the new contract", () => {
     expect(wf).toMatch(/STAGEDIRECTOR_CONTENT_PARTIAL/);
   });
 });
+
+import { changeTypes, groupByType, typeCount, typeHeading } from "./contentPush";
+
+describe("any row type (Photosurgeon: photos, galleries, menus, image files)", () => {
+  const lines = [
+    "STAGEDIRECTOR_CONTENT_ITEM=update\t7071\tattachment\tSan José City Hall (caption, AI tags, 14 tags)",
+    "STAGEDIRECTOR_CONTENT_ITEM=update\t7\tgallery\tMusicians A (gallery layout)",
+    "STAGEDIRECTOR_CONTENT_ITEM=update\t2\tmenu\tMain menu: Studio, Pricing and Image Use & Licensing under About",
+    "STAGEDIRECTOR_CONTENT_ITEM=update\t0\timage-files\tCopyright and licensing links written into 14616 image files",
+    "STAGEDIRECTOR_CONTENT_ITEM=update\t7072\tattachment\tSecond photo",
+    "STAGEDIRECTOR_CONTENT_ITEM=missing-upload\t7303\tattachment\tgeorge-w-bush038 (renamed on staging)",
+  ];
+  const p = parseContentPreview(lines);
+  it("reads every type, and id 0 as the string \"0\"", () => {
+    expect(p.items).toHaveLength(6);
+    expect(p.items[3]).toEqual({ kind: "update", id: "0", type: "image-files", title: "Copyright and licensing links written into 14616 image files" });
+    expect(p.counts).toMatchObject({ update: 5, "missing-upload": 1 });
+  });
+  it("ticks, sends and checks id 0 like any other id", () => {
+    expect(_def(p.items)).toContain("0");
+    expect(_send(["0"], p.items)).toBe("0");
+    expect(_send(["7071", "0"], p.items)).toBe("7071,0");
+    expect(_send(["7071", "7", "2", "0", "7072"], p.items)).toBe("");
+    expect(() => _send(["7303"], p.items)).toThrow(/not in the preview/);
+    expect(writtenRows(p.items, ["0"]).map((i) => i.id)).toEqual(["0"]);
+    expect(parseApplyResult(["ticked rows: 0,7071"]).ticked).toEqual(["0", "7071"]);
+  });
+  it("groups rows by type, largest group first, keeping the preview's order inside each", () => {
+    const g = groupByType(p.items.filter((i) => i.kind === "update"));
+    expect(g.map((x) => [x.type, x.rows.map((r) => r.id)])).toEqual([["attachment", ["7071", "7072"]], ["gallery", ["7"]], ["menu", ["2"]], ["image-files", ["0"]]]);
+  });
+  it("counts what may be applied by type (a missing upload is not counted)", () => {
+    expect(changeCount(p.items)).toBe(5);
+    expect(changeTypes(p.items)).toEqual([{ type: "attachment", n: 2 }, { type: "gallery", n: 1 }, { type: "menu", n: 1 }, { type: "image-files", n: 1 }]);
+  });
+  it("names types in plain words, and an unknown type as written", () => {
+    expect(typeCount("attachment", 2747)).toBe("2,747 photos");
+    expect(typeCount("attachment", 1)).toBe("1 photo");
+    expect(typeCount("gallery", 43)).toBe("43 galleries");
+    expect(typeCount("gallery", 1)).toBe("1 gallery");
+    expect(typeCount("page", 2)).toBe("2 pages");
+    expect(typeCount("post", 1)).toBe("1 post");
+    expect(typeCount("image-files", 1)).toBe("1 image-files");
+    expect(typeCount("", 3)).toBe("3 rows");
+    expect(typeHeading("attachment")).toBe("Photos");
+    expect(typeHeading("gallery")).toBe("Galleries");
+    expect(typeHeading("image-files")).toBe("image-files");
+  });
+});

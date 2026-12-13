@@ -419,14 +419,24 @@ export async function answerDemoRequest(repo: string, id: string, actor: string,
 /** Demo data for the Content card and the review page (sample mode only): a fresh preview of the example site. */
 export function sampleContentPreview(repo: string, stageId: string, demo?: string): import("./github/data").ContentPreviewView | null {
   if (repo !== "example-org/example-site" || stageId !== "live") return null;
-  const items = [
+  const items: import("./contentPush").ContentItem[] = [
     { kind: "update" as const, id: "101", type: "page", title: "Spring menu" },
     { kind: "update" as const, id: "102", type: "post", title: "Opening hours for the holidays" },
     { kind: "update" as const, id: "103", type: "page", title: "About us" },
     { kind: "create" as const, id: "104", type: "post", title: "New: weekend workshops" },
     { kind: "unpublish" as const, id: "105", type: "post", title: "Old sale banner" },
   ];
-  const counts = { update: 3, create: 1, unpublish: 1, "newer-here": 0, mismatch: 0, "only-here": 0, "missing-upload": 0 };
+  if (demo === "photos") {
+    // A photo site (`?demo=photos`): thousands of photo rows, galleries, a menu and the image-files row (id 0).
+    items.length = 0;
+    for (let n = 0; n < 2747; n++) items.push({ kind: "update", id: String(7000 + n), type: "attachment", title: `Photo ${7000 + n} (caption, AI tags)` });
+    for (let n = 0; n < 43; n++) items.push({ kind: "update", id: String(1 + n), type: "gallery", title: `Gallery ${n + 1} (gallery layout)` });
+    items.push({ kind: "update", id: "900", type: "menu", title: "Main menu: Studio, Pricing and Image Use & Licensing under About" });
+    items.push({ kind: "update", id: "0", type: "image-files", title: "Copyright and licensing links written into 14616 image files" });
+    items.push({ kind: "missing-upload", id: "7303", type: "attachment", title: "george-w-bush038 (renamed on staging)" });
+  }
+  const counts = { update: 0, create: 0, unpublish: 0, "newer-here": 0, mismatch: 0, "only-here": 0, "missing-upload": 0 };
+  for (const i of items) counts[i.kind]++;
   const applied = demo === "applied";
   return {
     ...(applied ? { applied: { runId: 1002, url: "https://github.com/example-org/example-site/actions/runs/1002", at: ago(1), result: { backup: "/srv/backups/example-site/content-before-apply.json", counts: "update=3 create=1", ticked: null } } } : {}),

@@ -27,7 +27,7 @@ describe("blocked button gives its reason", () => {
     expect(contentBlock("apply", { ...free, selected: 3 })).toBeNull();
   });
   it("explains an empty preview, and a sending press", () => {
-    expect(contentBlock("put-live", { ...free, changes: 0 })!.text).toMatch(/changes no pages or posts/);
+    expect(contentBlock("put-live", { ...free, changes: 0 })!.text).toMatch(/changes no content rows/);
     expect(contentBlock("apply", { ...free, working: true })!.text).toMatch(/Sending/);
   });
   it("gives no reason when the button is free", () => {

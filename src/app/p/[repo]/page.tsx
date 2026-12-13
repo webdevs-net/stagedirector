@@ -15,7 +15,7 @@ import { mayAnswer } from "@/lib/auth/permissions";
 import { PreviewToggle } from "@/components/PreviewToggle";
 import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
 import { ContentCard } from "@/components/ContentCard";
-import { changeCount, previewState } from "@/lib/contentPush";
+import { changeCount, changeTypes, previewState } from "@/lib/contentPush";
 import { getActivity, getContentPreview, releaseCandidates, repoToSlug, runnerReport, runnerStatus, stageLink } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
@@ -186,6 +186,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           facts={{
             state: contentState,
             changes: contentView ? changeCount(contentView.preview.items) : 0,
+            types: contentView ? changeTypes(contentView.preview.items) : [],
             unpublish: contentView?.preview.counts.unpublish ?? 0,
             stagingName: middle.name,
             liveName: last.name,
