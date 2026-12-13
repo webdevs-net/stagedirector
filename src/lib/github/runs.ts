@@ -6,6 +6,8 @@ import { configuredRepos, getOctokit, splitRepo } from "./client";
 import { mapProgress, type GhJob } from "./progress";
 import { applyStepProgress } from "./stepProgress";
 import { markWaitingBehind } from "../runBlock";
+import { invalidate } from "./swr";
+import { runEndedSinceLastLook } from "./runEnd";
 import { localRuns } from "./runprogress";
 import { contentSteps, ownLabelStep, projectContentSteps } from "../runSteps";
 import { GatewayBusy } from "./gateway";
@@ -146,7 +148,7 @@ async function runsForRaw(gh: Octokit, repo: string): Promise<ActiveRun[]> {
       }
       out.push(a);
     }
-    runCache.set(repo, { at: Date.now(), runs: out });
+    remember(repo, out, local);
     return out;
   }
   let recent: RunInfo[];
@@ -167,8 +169,20 @@ async function runsForRaw(gh: Octokit, repo: string): Promise<ActiveRun[]> {
     if (a) out.push(a);
   }
   markWaitingBehind(out);
-  runCache.set(repo, { at: Date.now(), runs: out });
+  remember(repo, out, recent);
   return out;
+}
+
+/**
+ * Keep the runs, and when one has ended since the last look, drop the project's cached page reads (runEnd.ts).
+ * `all`: every recent run GitHub listed, pins and other runs the run window leaves out included.
+ */
+function remember(repo: string, out: ActiveRun[], all?: RunInfo[]) {
+  runCache.set(repo, { at: Date.now(), runs: out });
+  const looked = all
+    ? all.map((r) => ({ id: String(r.id), state: r.state, finishedAt: r.state === "running" || r.state === "queued" ? null : Date.parse(r.updatedAt ?? r.startedAt) }))
+    : out;
+  if (runEndedSinceLastLook(repo, looked)) invalidate(repo);
 }
 
 /** Runs going now (or finished in the last minute) across every configured repo. */
