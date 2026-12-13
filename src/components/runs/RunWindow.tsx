@@ -7,14 +7,13 @@ import { repoToSlug } from "@/lib/shared";
 import { Icon } from "../ui";
 import { refusedTitle } from "@/lib/refusal";
 import { waitingText } from "./waiting";
-import { nextLabel } from "@/lib/runBlock";
+import { nextLabel, notStartedText, runClock } from "@/lib/runBlock";
 import { useRuns } from "./RunsProvider";
 
 const VERB: Record<ActiveRun["kind"], string> = { update: "Updating", "put-live": "Putting live:", undo: "Undoing on", "clear-cache": "Clearing cache on", snapshot: "Backing up", "copy-live": "Copying live into", "content-preview": "Previewing content for", "content-apply": "Pushing content to", preflight: "Checking before going live:" };
 
 function elapsed(r: ActiveRun, now: number) {
-  const s = Math.max(0, Math.round(((r.finishedAt ?? now) - r.startedAt) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return runClock(r, now);
 }
 
 /** Headline for a run; `short` for the minimised pill. */
@@ -149,7 +148,9 @@ export function RunWindow() {
             {!done && (
               <>
                 {r.waitingForRunner && <p role="status" className="rounded-xl bg-amber-soft px-3 py-2 font-medium">{waitingText(r.waitingForRunner, r.startedAt)}. Stop it, or it starts by itself once the runner is back.</p>}
-                {stopping[r.id] ? (
+                {r.notStarted && !stopping[r.id] ? (
+                  <p role="status" aria-live="polite" className="font-medium">{notStartedText(r)} <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
+                ) : stopping[r.id] ? (
                   <p role="status" aria-live="polite" className="font-medium">Stopping. GitHub is ending the run; this can take up to a minute, and nothing further is done meanwhile. <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
                 ) : (
                   <p aria-live="polite" className="font-medium">{r.steps[r.step]}{r.stepDetail ? <span className="font-normal"> ({r.stepDetail})</span> : null} <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
@@ -168,7 +169,7 @@ export function RunWindow() {
             )}
             {next && (
               <div role="status" className="flex items-center justify-between gap-3 rounded-lg bg-chip pl-3 text-[15px]">
-                <span><span className="text-muted">Up next:</span> <span className="font-medium">{nextLabel(next.kind)}</span>, starts by itself</span>
+                <span><span className="text-muted">Up next:</span> <span className="font-medium">{nextLabel(next.kind)}</span>, starts by itself <span className="text-muted">· waiting {runClock({ ...next, notStarted: true }, now)}</span></span>
                 <button type="button" onClick={async () => { const e = await stop(next.id); setStopErr((m) => ({ ...m, [r.id]: e ?? "" })); }} className="min-h-11 rounded-lg px-3 font-medium text-soft underline">Cancel</button>
               </div>
             )}

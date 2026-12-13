@@ -13,6 +13,8 @@ export interface GhJob {
   name: string;
   status: string;
   conclusion: string | null;
+  /** ISO, when the job started on a runner (GitHub's started_at), if it has. */
+  startedAt?: string | null;
   steps?: GhStep[];
 }
 

@@ -310,6 +310,12 @@ export interface ActiveRun {
   startedAt: number;      // epoch ms
   step: number;           // index into RUN_STEPS
   steps: string[];
+  /** When its first job started (epoch ms): the step timer counts from here, not from when the run was queued. */
+  jobStartedAt?: number;
+  /** No job has started yet: GitHub holds the run (behind another run of the project, or for a runner). */
+  notStarted?: boolean;
+  /** Set while it waits in GitHub's queue behind another run of the project: that run, e.g. "the content apply". */
+  waitingBehind?: string;
   /** What the current step is doing, from the command's own report (e.g. "1,204 of 2,747"); content runs only. */
   stepDetail?: string;
   progress: number;       // 0..100

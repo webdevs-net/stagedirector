@@ -48,4 +48,14 @@ describe("content run steps", () => {
     const b = toActiveRun(r, { ...config, tools: plain.tools } as ProjectConfig, "x/y", [], null);
     expect(b?.steps).toEqual(CONTENT_PREVIEW_STEPS);
   });
+
+  it("a run held by GitHub (no job started) is not started; the clock starts with its first job", () => {
+    const config = { version: 1, name: "Photos", branch: "main", stages: [{ id: "staging", name: "Staging", pushers: "everyone", trigger: "auto" }], ...own } as unknown as ProjectConfig;
+    const r = { id: 8, action: "deploy", stageId: "staging", commit: "abc", by: "auto", state: "queued", url: "u", startedAt: "2026-12-13T06:18:34Z" } as Parameters<typeof toActiveRun>[0];
+    expect(toActiveRun(r, config, "x/y", [], null)?.notStarted).toBe(true);
+    expect(toActiveRun(r, config, "x/y", [{ name: "Check rules", status: "queued", conclusion: null, startedAt: null }], null)?.notStarted).toBe(true);
+    const going = toActiveRun({ ...r, state: "running" }, config, "x/y", [{ name: "Check rules", status: "in_progress", conclusion: null, startedAt: "2026-12-13T06:22:22Z", steps: [{ name: "Set up job", status: "in_progress", conclusion: null }] }], null);
+    expect(going?.notStarted).toBeUndefined();
+    expect(going?.jobStartedAt).toBe(Date.parse("2026-12-13T06:22:22Z"));
+  });
 });

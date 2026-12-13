@@ -6,6 +6,7 @@ import { CheckPanel } from "../CheckPanel";
 import { Icon } from "../ui";
 import { runTitle } from "./RunWindow";
 import { waitingText } from "./waiting";
+import { notStartedText, runClock } from "@/lib/runBlock";
 import { useRuns } from "./RunsProvider";
 
 export function RunDetails({ repo, stageId, stageName, demo, checkable }: { repo: string; stageId?: string; stageName: string; demo?: boolean; checkable?: boolean }) {
@@ -13,7 +14,8 @@ export function RunDetails({ repo, stageId, stageName, demo, checkable }: { repo
   const r = [...runs].reverse().find((x) => x.repo === repo && (!stageId || x.stageId === stageId));
   const steps = r?.steps ?? RUN_STEPS;
   // A refused run stops at its step (the check that refused): nothing after it is ticked.
-  const current = r ? (r.state === "running" || r.state === "refused" ? r.step : steps.length) : 2;
+  // Not started (waiting behind another run, or for a runner): no step is current yet.
+  const current = r ? (r.notStarted && r.state === "running" ? -1 : r.state === "running" || r.state === "refused" ? r.step : steps.length) : 2;
   const pct = r?.progress ?? 60;
   const running = !r || r.state === "running";
   // Refused: Stage Director stopped while checking, before it changed anything (src/lib/refusal.ts).
@@ -27,6 +29,7 @@ export function RunDetails({ repo, stageId, stageName, demo, checkable }: { repo
         <Icon name={running ? "refresh" : r?.state === "failed" || refused ? "alert" : "check"} size={40} className={running ? "run-spin" : ""} />
       </div>
       <h1 className="text-3xl font-semibold">{r ? runTitle(r) : `Updating ${stageName.toLowerCase()}…`}</h1>
+      {r?.notStarted && r.state === "running" && r.waitingBehind && <p role="status" className="rounded-lg bg-blue-soft px-4 py-3 text-[17px] font-medium">{notStartedText(r)} · {runClock(r, Date.now())}. It starts by itself, or press Stop.</p>}
       {r?.waitingForRunner && <p role="status" className="rounded-lg bg-amber-soft px-4 py-3 text-[17px] font-medium">{waitingText(r.waitingForRunner, r.startedAt)}. It starts by itself once the runner is back, or press Stop.</p>}
       {!r && <p className="text-sm font-medium text-muted">{demo ? "(Sample run — press Update on the project page to start a real one.)" : "(Nothing is running on this stage right now.)"}</p>}
       {refused && r && (

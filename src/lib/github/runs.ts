@@ -5,6 +5,7 @@ import type { ProjectConfig } from "@/lib/types";
 import { configuredRepos, getOctokit, splitRepo } from "./client";
 import { mapProgress, type GhJob } from "./progress";
 import { applyStepProgress } from "./stepProgress";
+import { markWaitingBehind } from "../runBlock";
 import { localRuns } from "./runprogress";
 import { contentSteps, ownLabelStep, projectContentSteps } from "../runSteps";
 import { GatewayBusy } from "./gateway";
@@ -65,6 +66,7 @@ async function jobsOf(gh: Octokit, repo: string, runId: number): Promise<GhJob[]
     name: j.name,
     status: j.status,
     conclusion: j.conclusion,
+    startedAt: j.status === "queued" || j.status === "waiting" ? null : j.started_at ?? null,
     steps: (j.steps ?? []).map((s) => ({ name: s.name, status: s.status, conclusion: s.conclusion })),
   }));
 }
@@ -79,6 +81,10 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
   const own = projectContentSteps(kind, config) !== null;
   const p = mapProgress(jobs ?? [], steps, own);
   const running = r.state === "running" || r.state === "queued";
+  const jobStarts = (jobs ?? []).map((j) => (j.startedAt ? Date.parse(j.startedAt) : NaN)).filter((t) => Number.isFinite(t));
+  const jobStartedAt = jobStarts.length ? Math.min(...jobStarts) : undefined;
+  // GitHub holds it: queued (behind another run of the project, or for a runner) and no job has started.
+  const notStarted = running && jobs !== null && jobStartedAt === undefined && (r.state === "queued" || jobs.length === 0);
   // A failed run that was refused before it changed anything is not a failure to undo (src/lib/refusal.ts).
   const refused = !running && r.state === "failed" && !!refusal;
   const state: ActiveRun["state"] = running ? "running" : r.state === "passed" ? "passed" : r.state === "stopped" ? "stopped" : refused ? "refused" : "failed";
@@ -101,6 +107,8 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
     ...(r.by ? { by: r.by } : {}),
     runId: r.id,
     url: r.url,
+    ...(jobStartedAt !== undefined ? { jobStartedAt } : {}),
+    ...(notStarted ? { notStarted: true } : {}),
     ...(running && waitingForRunner(r.state, Date.parse(r.startedAt), jobs) ? { waitingForRunner: stage.runner ?? "a self-hosted runner" } : {}),
   };
 }
@@ -158,6 +166,7 @@ async function runsForRaw(gh: Octokit, repo: string): Promise<ActiveRun[]> {
     if (a && a.state === "failed") a.failure = await whyFailed(gh, repo, r, config);
     if (a) out.push(a);
   }
+  markWaitingBehind(out);
   runCache.set(repo, { at: Date.now(), runs: out });
   return out;
 }
@@ -173,7 +182,7 @@ export async function activeRuns(): Promise<ActiveRun[]> {
     const found = real.some((r) => r.repo === p.repo && r.stageId === p.stageId && r.startedAt >= p.dispatchedAt - 5_000);
     if (found || Date.now() - p.dispatchedAt > 90_000) pending.delete(id);
   }
-  return [...real, ...pending.values()];
+  return markWaitingBehind([...real, ...pending.values()]);
 }
 
 /** Shows a "starting" run right away after a dispatch, until GitHub lists the real one. */
@@ -198,6 +207,7 @@ export async function notePending(repo: string, stageId: string, kind: RunKind, 
     progress: 1,
     state: "running",
     finishedAt: null,
+    notStarted: true,
     ...(by ? { by } : {}),
     dispatchedAt: now,
   };

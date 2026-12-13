@@ -113,6 +113,43 @@ export function queuedTitle(waiting: Pick<ActiveRun, "kind">, active: Pick<Activ
   return `Queued: ${KIND_LABEL[waiting.kind].toLowerCase()} waits for ${KIND_LABEL[active.kind].toLowerCase()}`;
 }
 
+/** "the content apply", "the update": a run named as the one another waits behind. */
+export function theRun(kind: ActiveRun["kind"]): string {
+  const l = KIND_LABEL[kind];
+  // "Put live" has no article: "put live", not "the put live".
+  return /^(an?|the) /i.test(l) ? l.replace(/^(an?|the) /i, "the ").replace(/^the (.)/, (_, c: string) => `the ${c.toLowerCase()}`) : l.toLowerCase();
+}
+
+/**
+ * Pure: a project runs one run at a time (one concurrency group), so a run with no job started while another of the
+ * same project is going waits behind that one. Mark it, naming the run it waits for. Mutates and returns `runs`.
+ */
+export function markWaitingBehind<T extends Pick<ActiveRun, "repo" | "state" | "kind" | "startedAt" | "notStarted" | "waitingBehind" | "waitingForRunner">>(runs: T[]): T[] {
+  for (const r of runs) {
+    if (r.state !== "running" || !r.notStarted) continue;
+    const ahead = runs.filter((o) => o !== r && o.repo === r.repo && o.state === "running" && !o.notStarted && o.startedAt <= r.startedAt).sort((a, b) => a.startedAt - b.startedAt)[0];
+    if (!ahead) continue;
+    r.waitingBehind = theRun(ahead.kind);
+    delete r.waitingForRunner; // it waits for that run, not for a runner
+  }
+  return runs;
+}
+
+/** The time a run shows: waiting time while it waits, else the time since its first job started. */
+export function runClock(r: Pick<ActiveRun, "startedAt" | "finishedAt" | "jobStartedAt" | "notStarted">, now: number): string {
+  const from = r.notStarted ? r.startedAt : r.jobStartedAt ?? r.startedAt;
+  const s = Math.max(0, Math.round(((r.finishedAt ?? now) - from) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** The line a run that has not started shows instead of a step. */
+export function notStartedText(r: Pick<ActiveRun, "waitingBehind" | "waitingForRunner" | "id">): string {
+  if (r.waitingBehind) return `Waiting for ${r.waitingBehind} to finish`;
+  if (r.id.startsWith("pending-")) return "Sent to GitHub, waiting for it to start";
+  if (r.waitingForRunner) return `Waiting for the ${r.waitingForRunner} runner`;
+  return "Waiting for a runner to pick it up";
+}
+
 /** A run's name without its article, for "Up next: content preview". */
 export function nextLabel(kind: ActiveRun["kind"]): string {
   return KIND_LABEL[kind].replace(/^(an?|the) /i, "").replace(/^./, (c) => c.toLowerCase());

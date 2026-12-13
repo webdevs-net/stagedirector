@@ -10,6 +10,8 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- A run that GitHub holds behind another run of the project says so: "Waiting for the content apply to finish · 3:48", with no step label, in the run window, the "Up next" line and the details page. Its step clock starts when its first job starts, not when it was queued (Photosurgeon's auto staging deploy showed "Checking what changed · 5:21" when 4 minutes of that were spent waiting behind an 11-minute content apply). The workflow keeps one concurrency group per project: a push run's stage is only known after the gate ("auto"), and put live, copy live and content runs read or write both stages.
+
 ## 0.7.1 - 2026-12-12
 
 Faster pages and a quicker look at what differs. Highlights: project pages open at once from the cache; Push content can show "What differs now" on a local dashboard without a GitHub run (optional `tools.contentDiff`), using the scripts from the project's own branch; Stop says at once that it took; the content run window follows the step the command reports; on-demand runners start when the run starts. Nothing for projects to do: the new keys are optional.
