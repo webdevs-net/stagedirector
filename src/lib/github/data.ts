@@ -281,7 +281,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   }
 
   if (input.contentIds) {
-    const known = new Set((await getContentPreview(input.repo, input.stageId))?.preview.items.filter((i) => SELECTABLE_KINDS.includes(i.kind)).map((i) => i.id) ?? []);
+    const known = new Set((gh ? await contentPreviewFresh(gh, input.repo, input.stageId).catch(() => null) : null)?.preview.items.filter((i) => SELECTABLE_KINDS.includes(i.kind)).map((i) => i.id) ?? []);
     const bad = input.contentIds.split(",").find((id) => !known.has(id));
     if (bad || input.contentIds.length > 60_000) return { ok: false, status: 400, error: bad ? `Row ${bad} is not in the preview; run a new preview` : "Too many rows ticked" };
   }
@@ -412,6 +412,22 @@ export interface ContentPreviewView {
   applied?: ContentApplyView;
 }
 
+// A finished run's log never changes: keep the last few in memory instead of downloading them on every page view
+// (the newest preview's log alone took 0.7-0.9 s per Photosurgeon overview).
+const g = globalThis as unknown as { __sdFinishedLogs?: Map<string, string> };
+const finishedLogs = (g.__sdFinishedLogs ??= new Map<string, string>());
+async function finishedRunLog(gh: Octokit, repo: string, runId: number): Promise<string> {
+  const k = `${repo}#${runId}`;
+  const hit = finishedLogs.get(k);
+  if (hit !== undefined) return hit;
+  const text = await runLog(gh, repo, runId);
+  if (!/\(log not available yet\)/.test(text)) {
+    finishedLogs.set(k, text);
+    while (finishedLogs.size > 12) finishedLogs.delete(finishedLogs.keys().next().value!);
+  }
+  return text;
+}
+
 /** The newest content-preview run on a stage, what its log shows, and whether an apply already used it. */
 async function contentPreviewFresh(gh: Octokit, repo: string, stageId: string): Promise<ContentPreviewView | null> {
   const runs = await recentRuns(gh, repo, 50);
@@ -419,11 +435,11 @@ async function contentPreviewFresh(gh: Octokit, repo: string, stageId: string): 
   const newest = previews[0];
   if (!newest || !newest.commit) return null;
   const applied = runs.some((r) => r.action === "content-apply" && r.stageId === stageId && r.startedAt > newest.startedAt && r.state !== "failed" && r.state !== "stopped");
-  const lines = newest.state === "passed" ? (await runLog(gh, repo, newest.id).catch(() => "")).split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, "")) : [];
+  const lines = newest.state === "passed" ? (await finishedRunLog(gh, repo, newest.id).catch(() => "")).split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, "")) : [];
   const preview = parseContentPreview(lines);
   const usedBy = runs.find((r) => r.action === "content-apply" && r.stageId === stageId && r.startedAt > newest.startedAt && r.state === "passed");
   const appliedView: ContentApplyView | undefined = usedBy
-    ? { runId: usedBy.id, url: usedBy.url, at: usedBy.updatedAt ?? usedBy.startedAt, result: parseApplyResult((await runLog(gh, repo, usedBy.id).catch(() => "")).split(/\r?\n/)) }
+    ? { runId: usedBy.id, url: usedBy.url, at: usedBy.updatedAt ?? usedBy.startedAt, result: parseApplyResult((await finishedRunLog(gh, repo, usedBy.id).catch(() => "")).split(/\r?\n/)) }
     : undefined;
   return {
     ...(appliedView ? { applied: appliedView } : {}),
@@ -447,7 +463,8 @@ export async function autoPreview(actor: string, repo: string): Promise<"started
   const live = stages[stages.length - 1];
   const before = project.stages.find((s) => s.stageId === stages[stages.length - 2].id);
   const liveState = project.stages.find((s) => s.stageId === live.id);
-  const view = await getContentPreview(repo, live.id);
+  const gh0 = getOctokit();
+  const view = gh0 ? await contentPreviewFresh(gh0, repo, live.id) : null; // deciding to start a run: fresh, not the page cache
   const st = previewState({
     running: false,
     liveCommit: liveState?.commit ?? null,
@@ -460,11 +477,11 @@ export async function autoPreview(actor: string, repo: string): Promise<"started
   return r.ok && r.recordedAs === "action" ? "started" : "skipped";
 }
 
-/** For the Push content page. */
+/** For the Push content page and the Overview card: from the page cache (refreshed in the background). Decisions use contentPreviewFresh. */
 export async function getContentPreview(repo: string, stageId: string): Promise<ContentPreviewView | null> {
   const gh = getOctokit();
   if (!gh || !configuredRepos().includes(repo)) return null;
-  return contentPreviewFresh(gh, repo, stageId);
+  return swr(`content-preview:${repo}:${stageId}`, FRESH_MS, () => contentPreviewFresh(gh, repo, stageId));
 }
 
 /** App projects: release tags on the branch that the first deployable stage can be built from (newest first). */

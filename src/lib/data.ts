@@ -7,16 +7,15 @@ import { revalidateAll, swr } from "./github/swr";
 import { asCaller } from "./github/gateway";
 import { gateway, githubIdentity, rateLimit, rateLimited } from "./github/client";
 import { pool } from "./github/pool";
-import { headers } from "next/headers";
 
 /**
- * In-app navigation and background refreshes (RSC requests) are answered from the
- * cache at once. A full page load (reload, typed address) waits up to 2 s for fresh data.
+ * Every page read is answered from the cache at once, full loads included; refreshes run in the background.
  */
 async function waitForFresh(): Promise<number> {
-  const h = await headers().catch(() => null);
-  // Next strips its own RSC headers before headers(); the browser's Sec-Fetch-Dest says "document" only for a full load.
-  return h?.get("sec-fetch-dest") === "document" ? 2_000 : 0;
+  // Pages always render from the cache at once; a stale key starts its refresh in the background, and the
+  // browser re-renders a moment later (LiveRefresh) to show it. Waiting here made every reload of a project
+  // page ~1.4 s slower (project, then approval, each up to 2 s).
+  return 0;
 }
 import * as mock from "./mock";
 import * as gh from "./github";

@@ -50,6 +50,13 @@ export function LiveRefresh({ demo = false, limitedUntil = null, everyMs = 60_00
     });
   }, [router]);
 
+  // Pages render from the cache at once and refresh stale data in the background: re-render once, shortly
+  // after the page opens, so that refresh shows up without waiting for the next poll. Cheap (cache only).
+  useEffect(() => {
+    const t = setTimeout(refresh, 2500);
+    return () => clearTimeout(t);
+  }, [refresh]);
+
   const last = useRef(0);
   useEffect(() => {
     if (updatedAt) last.current = updatedAt;
