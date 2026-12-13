@@ -79,13 +79,23 @@ export interface DiffRow {
 }
 
 /**
- * The rows by type, for people: each row's title from compare's `titles`, else from `known` (the latest
- * preview's titles), else null (the page then shows the id). Titled rows first, by title; then the rest by id.
+ * The diff with every row the script left untitled named from `known` (the latest preview's titles), when known.
+ * Only rows of the diff get a title, so the page receives the changed items' titles and nothing else.
  */
-export function rowsByType(d: Pick<ContentDiff, "rows" | "titles">, known: Record<string, string> = {}): { type: string; rows: DiffRow[] }[] {
+export function withKnownTitles(d: ContentDiff, known: Record<string, string>): ContentDiff {
+  const titles = { ...d.titles };
+  for (const id of Object.keys(d.rows)) {
+    if (titles[id] || !Object.hasOwn(known, id) || typeof known[id] !== "string") continue;
+    const t = cleanTitle(known[id]);
+    if (t) titles[id] = t;
+  }
+  return { ...d, titles };
+}
+
+/** The rows by type, for people: titled rows first, by title; then the rest (title null: the page shows the id) by id. */
+export function rowsByType(d: Pick<ContentDiff, "rows" | "titles">): { type: string; rows: DiffRow[] }[] {
   return idsByType(d.rows).map(({ type, ids }) => {
-    const own = (m: Record<string, string>, id: string) => (Object.hasOwn(m, id) && typeof m[id] === "string" ? cleanTitle(m[id]) : "");
-    const rows = ids.map((id) => ({ id, title: own(d.titles, id) || own(known, id) || null }));
+    const rows = ids.map((id) => ({ id, title: (Object.hasOwn(d.titles, id) && d.titles[id]) || null }));
     const titled = rows.filter((r) => r.title).sort((a, b) => a.title!.localeCompare(b.title!, "en", { sensitivity: "base" }));
     return { type, rows: [...titled, ...rows.filter((r) => !r.title)] };
   });

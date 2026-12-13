@@ -14,7 +14,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 Push content: "What differs now" lists rows by name, not by number. Nothing for projects to do; a project can add titles to its compare output to name every row.
 
-- Push content, "What differs now": the differing rows are listed by title ("Newest Gallery", "Women's Quarter (WomensQuarter.jpg)") with the id as a small grey detail, instead of a bare list of ids. Titles come from a new optional `titles` map in `tools.contentDiff` compare's JSON (engine/contract.md); a row it does not name takes its title from the latest preview, and only a row neither knows shows its id alone.
+- Push content, "What differs now": the differing rows are listed by title ("Newest Gallery", "Women's Quarter (WomensQuarter.jpg)") with the id as a small grey detail, instead of a bare list of ids. Titles come from a new optional `titles` map in `tools.contentDiff` compare's JSON (engine/contract.md); a row it does not name takes its title from the latest preview (looked up by the dashboard, so the page receives only the changed items' titles), and only a row neither knows shows its id alone.
 
 ## 0.7.2 - 2026-12-12
 

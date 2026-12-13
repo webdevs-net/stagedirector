@@ -10,9 +10,9 @@ import type { ContentDiffView } from "@/lib/local/contentDiff";
  * "What differs now" (tools.contentDiff, local mode): staging's and live's content fingerprints compared on this
  * machine, no GitHub run. Shown at once from the last local copy; a fresh copy is fetched in the background when the
  * page opens or gets focus and the copy is over a minute old. Display only: Preview and Apply below stay the record.
- * Rows show by title: compare's `titles`, else `known` (the latest preview's titles), else the id.
+ * Rows show by title (compare's `titles`, filled from the latest preview by the API route), else by id.
  */
-export function ContentDiffNow({ repo, stagingName, liveName, known }: { repo: string; stagingName: string; liveName: string; known?: Record<string, string> }) {
+export function ContentDiffNow({ repo, stagingName, liveName }: { repo: string; stagingName: string; liveName: string }) {
   const [v, setV] = useState<ContentDiffView | null>(null);
   const url = `/api/projects/${repo}/content-diff`;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -62,7 +62,7 @@ export function ContentDiffNow({ repo, stagingName, liveName, known }: { repo: s
           {v.compareMs != null ? ` · compare ${v.compareMs} ms` : ""}
         </p>
       </div>
-      {v.diff ? <ContentDiffSummary d={v.diff} s={s} l={l} known={known} /> : v.fetching ? <p className="text-muted">Getting {s}&apos;s and {l}&apos;s content fingerprints…</p> : null}
+      {v.diff ? <ContentDiffSummary d={v.diff} s={s} l={l} /> : v.fetching ? <p className="text-muted">Getting {s}&apos;s and {l}&apos;s content fingerprints…</p> : null}
       {v.error ? <p className="rounded-lg bg-amber-soft px-3 py-2 text-[15px] text-amber-fg">{v.error}</p> : null}
       <p className="text-sm text-muted">
         A quick check on this computer from each site&apos;s fingerprint file; nothing changes anywhere. The preview below is still what Apply uses.
@@ -71,9 +71,9 @@ export function ContentDiffNow({ repo, stagingName, liveName, known }: { repo: s
   );
 }
 
-export function ContentDiffSummary({ d, s, l, known }: { d: ContentDiff; s: string; l: string; known?: Record<string, string> }) {
+export function ContentDiffSummary({ d, s, l }: { d: ContentDiff; s: string; l: string }) {
   const groups = idsByType(d.rows);
-  const named = rowsByType(d, known);
+  const named = rowsByType(d);
   const n = Object.keys(d.rows).length;
   return (
     <>

@@ -15,16 +15,11 @@ const diff: ContentDiff = {
 
 describe("What differs now", () => {
   it("lists rows by title, with the id as a small detail, and the id alone when no title is known", () => {
-    const html = renderToStaticMarkup(createElement(ContentDiffSummary, { d: diff, s: "staging", l: "live", known: {} }));
+    const html = renderToStaticMarkup(createElement(ContentDiffSummary, { d: diff, s: "staging", l: "live" }));
     expect(html).toContain("2 galleries, 1 photo differ on staging from live");
     expect(html).toContain("Architecture D");
     expect(html).toContain("Women&#x27;s Quarter (WomensQuarter.jpg)");
     expect(html).toMatch(/Architecture D<\/span><span[^>]*>12206</);
     expect(html).toMatch(/title="No title known; this is the row id">12993</);
-  });
-  it("uses the latest preview's title when compare gives none", () => {
-    const html = renderToStaticMarkup(createElement(ContentDiffSummary, { d: diff, s: "staging", l: "live", known: { "12993": "Newest Gallery" } }));
-    expect(html).toContain("Newest Gallery");
-    expect(html).not.toContain("No title known");
   });
 });

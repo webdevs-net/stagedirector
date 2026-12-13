@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTitle, commandArgv, idsByType, parseContentDiff, rowsByType } from "./contentDiffParse";
+import { cleanTitle, commandArgv, idsByType, parseContentDiff, rowsByType, withKnownTitles } from "./contentDiffParse";
 
 describe("commandArgv", () => {
   it("splits a project script command", () => {
@@ -59,18 +59,21 @@ describe("cleanTitle", () => {
   });
 });
 
-describe("rowsByType", () => {
-  const rows = { "12206": "gallery", "12993": "gallery", "13057": "attachment", "13100": "attachment" };
-  it("names rows from compare's titles, then the preview's, else leaves the id", () => {
-    const g = rowsByType({ rows, titles: { "12993": "Newest Gallery", "12206": "Architecture D", "13057": "Women's Quarter (WomensQuarter.jpg)" } }, { "13100": "From the preview", "12993": "Older name" });
-    expect(g).toEqual([
-      { type: "attachment", rows: [{ id: "13100", title: "From the preview" }, { id: "13057", title: "Women's Quarter (WomensQuarter.jpg)" }] },
-      { type: "gallery", rows: [{ id: "12206", title: "Architecture D" }, { id: "12993", title: "Newest Gallery" }] },
-    ]);
+describe("withKnownTitles", () => {
+  const d = parseContentDiff(JSON.stringify({ rows: { "12206": "gallery", "12993": "gallery", "13100": "attachment" }, titles: { "12993": "Newest Gallery" } }))!;
+  it("fills untitled changed rows from the preview, never other ids, never over the script's title", () => {
+    const out = withKnownTitles(d, { "12993": "Older name", "13100": "From\nthe preview", "5": "Not changed", toString: "x" });
+    expect(out.titles).toEqual({ "12993": "Newest Gallery", "13100": "From the preview" });
+    expect(d.titles).toEqual({ "12993": "Newest Gallery" });
   });
-  it("puts untitled rows last, in id order", () => {
-    expect(rowsByType({ rows: { "9": "page", "10": "page", "3": "page" }, titles: { "10": "Home" } }, { toString: "x" } as Record<string, string>)[0].rows).toEqual([
-      { id: "10", title: "Home" }, { id: "3", title: null }, { id: "9", title: null },
+});
+
+describe("rowsByType", () => {
+  it("puts titled rows first by title, then untitled rows in id order", () => {
+    const rows = { "12206": "gallery", "12993": "gallery", "13057": "attachment", "9": "gallery", "10": "gallery" };
+    expect(rowsByType({ rows, titles: { "12993": "Newest Gallery", "12206": "Architecture D", "13057": "Women's Quarter (WomensQuarter.jpg)" } })).toEqual([
+      { type: "gallery", rows: [{ id: "12206", title: "Architecture D" }, { id: "12993", title: "Newest Gallery" }, { id: "9", title: null }, { id: "10", title: null }] },
+      { type: "attachment", rows: [{ id: "13057", title: "Women's Quarter (WomensQuarter.jpg)" }] },
     ]);
   });
 });
