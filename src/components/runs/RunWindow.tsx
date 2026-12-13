@@ -75,6 +75,16 @@ export function RunWindow() {
   const [mini, setMini] = useState<Record<string, boolean>>({});
   const [gone, setGone] = useState<Record<string, boolean>>({});
   const [stopErr, setStopErr] = useState<Record<string, string>>({});
+  // Stop pressed: GitHub takes 15-40 s to end a run on a self-hosted runner (it signals the script, then the job's
+  // clean-up runs). Show that at once, so the press visibly took and is not pressed again.
+  const [stopping, setStopping] = useState<Record<string, boolean>>({});
+  const pressStop = async (id: string) => {
+    setStopping((m) => ({ ...m, [id]: true }));
+    setStopErr((m) => ({ ...m, [id]: "" }));
+    const e = await stop(id);
+    if (e) setStopping((m) => ({ ...m, [id]: false }));
+    setStopErr((m) => ({ ...m, [id]: e ?? "" }));
+  };
 
   const [phone, setPhone] = useState(false);
   const panel = usePanelSpace();
@@ -139,7 +149,11 @@ export function RunWindow() {
             {!done && (
               <>
                 {r.waitingForRunner && <p role="status" className="rounded-xl bg-amber-soft px-3 py-2 font-medium">{waitingText(r.waitingForRunner, r.startedAt)}. Stop it, or it starts by itself once the runner is back.</p>}
-                <p aria-live="polite" className="font-medium">{r.steps[r.step]} <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
+                {stopping[r.id] ? (
+                  <p role="status" aria-live="polite" className="font-medium">Stopping. GitHub is ending the run; this can take up to a minute, and nothing further is done meanwhile. <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
+                ) : (
+                  <p aria-live="polite" className="font-medium">{r.steps[r.step]} <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
+                )}
                 <div role="progressbar" aria-label="Progress" aria-valuenow={r.progress} aria-valuemin={0} aria-valuemax={100} className="h-3 overflow-hidden rounded-full bg-track">
                   <div className="h-full rounded-full bg-blue transition-[width] duration-700" style={{ width: `${r.progress}%` }} />
                 </div>
@@ -162,7 +176,7 @@ export function RunWindow() {
             {stopErr[r.id] && <p role="alert" className="font-medium text-red-fg">{stopErr[r.id]}</p>}
             <div className="flex flex-wrap gap-2">
               {!done && (
-                <button type="button" onClick={async () => { const e = await stop(r.id); setStopErr((m) => ({ ...m, [r.id]: e ?? "" })); }} className="min-h-11 flex-1 rounded-lg bg-chip px-4 font-semibold">Stop</button>
+                <button type="button" disabled={!!stopping[r.id]} onClick={() => void pressStop(r.id)} className="min-h-11 flex-1 rounded-lg bg-chip px-4 font-semibold disabled:text-muted">{stopping[r.id] ? "Stopping…" : "Stop"}</button>
               )}
               {ok && r.stageUrl && (
                 <a href={r.stageUrl} target="_blank" rel="noreferrer" className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-teal px-4 font-semibold text-white">Open {r.stageName.toLowerCase()}</a>
