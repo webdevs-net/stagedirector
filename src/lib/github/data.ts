@@ -244,16 +244,30 @@ export async function performAction(actor: string, input: ActionInput): Promise<
 
 async function performActionFresh(actor: string, input: ActionInput): Promise<ActionResult> {
   const gh = getOctokit();
-  const project = await getProjectFresh(input.repo);
+  if (gh && !configuredRepos().includes(input.repo)) return { ok: false, status: 404, error: "unknown project" };
+  // Ask the on-demand launcher for this run's runners first, while the checks below talk to GitHub (2-4 s):
+  // they come online meanwhile. A press that is then refused only leaves them to idle out (a few minutes).
+  let wanted = false;
+  if (gh && input.action !== "stop" && input.action !== "approve" && input.action !== "pin" && input.action !== "unpin") {
+    wanted = true;
+    void loadConfig(gh, input.repo)
+      .then((c) => { if (c?.stages.some((s) => s.id === input.stageId)) wantRunners(input.repo, runLabels(c, input.stageId), "dispatch"); else wanted = false; })
+      .catch(() => { wanted = false; });
+  }
+  const person = actor.startsWith("claude:") ? actor.slice(7) : actor;
+  const storeEarly = storeFor(gh);
+  // Independent reads, side by side instead of one after another.
+  const [project, role, approval] = await Promise.all([
+    getProjectFresh(input.repo),
+    getRoleFor(input.repo, person),
+    approvalFor(gh, storeEarly, input.repo, input.stageId) as Promise<Approval | null>,
+  ]);
   if (!project) return { ok: false, status: 404, error: "unknown project" };
   const { config, stages } = project;
   const idx = config.stages.findIndex((s) => s.id === input.stageId);
   if (idx < 0) return { ok: false, status: 400, error: "unknown stage" };
   const prev: StageStatus | null = idx > 0 ? stages[idx - 1] : null;
-  const store = storeFor(gh);
-  const person = actor.startsWith("claude:") ? actor.slice(7) : actor;
-  const role = await getRoleFor(input.repo, person);
-  const approval: Approval | null = await approvalFor(gh, store, input.repo, input.stageId);
+  const store = storeEarly;
 
   // "Update staging" sends no commit: take what is on the stage before (or the branch head when that is local).
   if (input.action === "deploy" && !input.commit) {
@@ -389,7 +403,7 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   launchStarter(input.repo, runnerLabel);
   // On-demand launcher: start this run's runners now (Check rules, then the stage's runner warming up
   // meanwhile) instead of on its next once-a-minute look. No-op without a launcher that knows wants.
-  wantRunners(input.repo, runLabels(config, input.stageId), "dispatch");
+  if (!wanted) wantRunners(input.repo, runLabels(config, input.stageId), "dispatch");
   const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})${input.contentIds ? `, ${input.contentIds.split(",").length} ticked rows` : ""}` : base.note;
   const event = await store.append(input.repo, { ...base, note, commit, action: EVENT_ACTION[input.action], result: "queued" });
   return { ok: true, recordedAs: "action", event };
