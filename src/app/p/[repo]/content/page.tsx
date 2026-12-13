@@ -7,6 +7,7 @@ import { RunFailureBanner } from "@/components/RunFailureBanner";
 import { changeCount, previewProblem, previewState, writtenRows } from "@/lib/contentPush";
 import { ContentStepper } from "@/components/ContentStepper";
 import { LocalTime } from "@/components/LocalTime";
+import { ContentDiffNow } from "@/components/ContentDiffNow";
 
 /**
  * Push content (pages and posts, photos, galleries: any rows the site's scripts define) from staging to live. Step 1, Preview: export staging, dry run on live.
@@ -50,6 +51,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
       ) : (
         <>
           <ContentStepper steps={steps} />
+          {p.config.tools?.contentDiff && before ? <ContentDiffNow repo={p.repo} stagingName={before.name} liveName={live.name} /> : null}
           {failure ? <RunFailureBanner failure={failure} /> : null}
           {applied && found ? (
             <section aria-labelledby="done-title" className="flex flex-col gap-3 rounded-xl bg-teal-soft p-5">

@@ -51,6 +51,16 @@ export const projectConfigSchema = z
           })
           .strict()
           .optional(),
+        // Instant "what differs now" for the Push content page: run on the dashboard's own machine
+        // (local mode only), never by a workflow. fetch copies small fingerprint files here; compare
+        // reads them and prints JSON (engine/contract.md, tools.contentDiff).
+        contentDiff: z
+          .object({
+            fetch: z.string().min(1),
+            compare: z.string().min(1),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),

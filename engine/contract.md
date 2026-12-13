@@ -7,7 +7,8 @@ short file `engine/workflow/stagedirector.yml`) runs them on the self-hosted run
 checkout of the commit being moved, with the host SSH key loaded in `ssh-agent`.
 
 The dashboard never runs these commands and never talks to a host. It starts a
-`workflow_dispatch` run and reads results from the GitHub API.
+`workflow_dispatch` run and reads results from the GitHub API. One exception, local mode only:
+`tools.contentDiff` (read-only, run by a dashboard at `localhost` from the programmer's own checkout).
 
 ## Environment the commands get
 
@@ -267,6 +268,44 @@ The run records preview run, export, sha, backup, counts, approved by (the code 
 requested by in its summary and a `Content applied` annotation. After `0` the workflow clears the cache and runs
 the smoke test. Example (WordPress): Example Site `scripts/content-push.sh preview|apply`, wrapping
 `scripts/content-export.php` (on staging) and `scripts/content-import.php --from=FILE [--apply]` (on live).
+
+## `tools.contentDiff` (What differs now, optional)
+
+An instant "what differs now" on the Push content page, with no GitHub run: the dashboard runs these two commands
+itself, from the project's checkout on the programmer's own machine. Only a dashboard opened at `localhost`, with
+the repo's path in `stagedirector.local.json` (or `STAGEDIRECTOR_LOCAL_PATHS`), runs them; the shared dashboard and
+the workflow ignore the key.
+
+```yaml
+tools:
+  contentDiff:
+    fetch: scripts/content-diff.sh fetch           # copy small fingerprint files of both stages to this computer
+    compare: scripts/content-diff.sh compare --json  # compare those local copies; milliseconds, no network
+```
+
+- Each command is split on spaces and run without a shell, with the checkout as working folder. The first word
+  must be a path inside the project (no leading `/`, no `..`).
+- Both must be **read-only** on every stage.
+- `fetch` runs in the background when a project page is opened (at most one at a time per project), and again when
+  the page gets focus and the last copy is over 60 s old (or the last fetch failed, after 60 s). Timeout 90 s; on
+  failure its last stderr line is shown (a leading `ERROR:` is dropped).
+- `compare` runs after each finished fetch (and once at start on whatever copies are already there). Timeout 10 s.
+  Its last stdout line must be JSON:
+
+```json
+{"rows": {"<id>": "<type>"}, "counts": {"photos": 12, "galleries": 1, "image-files": 40, "total": 14},
+ "files_need": 40, "staging_updated": "2026-12-12T21:04:00Z", "live_updated": "2026-12-12T20:58:13Z"}
+```
+
+  `rows`: every row the stage before live has that live lacks or has differently (ids as in Push content,
+  `[A-Za-z0-9_-]`, at most 40 characters; `<type>` free text, `attachment` shown as photos). `files_need`: files on
+  live that still need work (Photosurgeon: image files without the copyright). `*_updated`: when each side's
+  fingerprints last changed (ISO time, shown in the viewer's zone). `counts` is the script's own count (optional).
+- The page shows the counts by type, the differing ids per type (folded) and `files_need`. Display only: Preview
+  and Apply still run as workflow runs, and Apply still writes exactly what a passed preview showed.
+- Older dashboards refuse a `stagedirector.yml` with this key (unknown key): update the dashboard first.
+
+Example: Photosurgeon `scripts/content-diff.sh` (fingerprint files kept current by a must-use plugin's save hooks).
 
 ## `tools.preflight` (Check before going live)
 

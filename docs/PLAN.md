@@ -2,6 +2,8 @@
 
 ## Shared type changes (src/lib/types.ts)
 
+- 2026-12-12 (instant content compare): `ProjectConfig.tools.contentDiff?: { fetch: string; compare: string }`, run only by a dashboard at localhost from the project's checkout (see engine/contract.md "tools.contentDiff" and `src/lib/local/contentDiff.ts`).
+
 - 2026-12-12 (push content labels): `ProjectConfig.tools.pushContent` gains optional `description?: string`, `previewSteps?: string[]` and `applySteps?: string[]` (display only; see engine/contract.md "tools.pushContent" and `src/lib/runSteps.ts`).
 
 - 2026-12-01 (preflight): `ProjectConfig.tools.preflight?: string`; `ActivityEvent.action` and `ActivityRequest.wants` gain `"preflight"` (Check before going live tile).

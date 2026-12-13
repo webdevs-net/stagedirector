@@ -15,6 +15,7 @@ import { refusalFromNote, refusalNote } from "@/lib/refusal";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { runnerStateNow } from "./runners";
 import { launchStarter } from "./starter";
+import { runLabels, wantRunners } from "./ondemandWant";
 import { parseApplyResult, parseContentPreview, previewState, SELECTABLE_KINDS, type ApplyResult, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
@@ -386,6 +387,9 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   }
   // A runner that only exists for one job (starters.json): start it now that the run is queued. Nothing polls.
   launchStarter(input.repo, runnerLabel);
+  // On-demand launcher: start this run's runners now (Check rules, then the stage's runner warming up
+  // meanwhile) instead of on its next once-a-minute look. No-op without a launcher that knows wants.
+  wantRunners(input.repo, runLabels(config, input.stageId), "dispatch");
   const note = input.action === "content-apply" && preview ? `applies preview run ${preview.runId} (export sha ${preview.sha?.slice(0, 12)})${input.contentIds ? `, ${input.contentIds.split(",").length} ticked rows` : ""}` : base.note;
   const event = await store.append(input.repo, { ...base, note, commit, action: EVENT_ACTION[input.action], result: "queued" });
   return { ok: true, recordedAs: "action", event };

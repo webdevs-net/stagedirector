@@ -38,6 +38,10 @@ export interface ProjectConfig {
      *  Optional: `description` (one line on what this site moves) and the run window's step labels
      *  (`previewSteps`, `applySteps`); without them the dashboard's general wording is shown. */
     pushContent?: { preview: string; apply: string; description?: string; previewSteps?: string[]; applySteps?: string[] };
+    /** Instant content compare, run by a dashboard on the programmer's own machine (never by a workflow):
+     *  `fetch` copies the stages' content fingerprints here (in the background), `compare` reads those local
+     *  copies and prints JSON in milliseconds. Shown on the Push content page as "what differs now". */
+    contentDiff?: { fetch: string; compare: string };
     /** Preflight: a read-only "would Put live work right now?" check on the last stage. Exit 0 = ready. */
     preflight?: string;
   };

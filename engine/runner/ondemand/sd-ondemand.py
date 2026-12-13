@@ -14,15 +14,29 @@ Each tick:
      (it never got a job) is stopped and deleted, so no idle Listener survives a tick for long.
   4. Write ~/.stagedirector/ondemand.json (heartbeat + labels served) for the dashboard.
 
+Wants (event-driven, no minute wait): when the Stage Director dashboard starts a run it writes
+~/.stagedirector/ondemand-want/<owner>~<repo>.json  {"version":1,"repo","labels":[...],"reason":"dispatch",
+"at","until"} and runs `launchctl kickstart` on this job. The tick then starts a runner for each wanted
+label right away (Check rules on sd-gate, and the stage's runner warming up while the gate runs), and keeps
+looking every FAST_S seconds, for the wanted repos only, until the run's jobs are done or the want ends.
+reason "prewarm" (a project page was opened) starts the same runners once, only for repos listed under
+"prewarm" in ondemand.json, and a pre-warmed runner that gets no job is stopped after PREWARM_IDLE_S.
+Runs started elsewhere (push-triggered auto deploys) still wait for the 60 s tick.
+
 Token: `gh auth token` (the account gh is signed in as); never passed to a runner.
 Log: ./state/ondemand.log (one line per start/stop; nothing on an empty tick).
 """
-import json, os, subprocess, sys, time, urllib.request, urllib.error
+import calendar, json, os, subprocess, sys, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "state")
 CONF = os.path.join(HERE, "ondemand.json")
-HEARTBEAT = os.path.expanduser("~/.stagedirector/ondemand.json")
+HEARTBEAT = os.path.expanduser(os.environ.get("SD_ONDEMAND_HEARTBEAT", "~/.stagedirector/ondemand.json"))
+WANT_DIR = os.path.expanduser(os.environ.get("SD_ONDEMAND_WANT_DIR", "~/.stagedirector/ondemand-want"))
+LAUNCHD_LABEL = os.environ.get("SD_ONDEMAND_LABEL", "net.webdevs.stagedirector-ondemand")
+FAST_S = float(os.environ.get("SD_ONDEMAND_FAST_S", 4))       # look again this often while a dispatch want is open
+FAST_MAX_S = 15 * 60                                          # one tick never stays in the fast loop longer
+PREWARM_IDLE_S = int(os.environ.get("SD_ONDEMAND_PREWARM_IDLE_S", 3 * 60))
 API = "https://api.github.com"
 IDLE_KILL_S = int(os.environ.get("SD_ONDEMAND_IDLE_KILL_S", 8 * 60))  # started but never busy this long -> stop it
 MAX_AGE_S = 4 * 3600          # hard stop for a runner, whatever it is doing
@@ -160,7 +174,7 @@ def reap(gh):
             if busy:
                 rec["was_busy"] = True
                 json.dump(rec, open(os.path.join(STATE, "running", rec["name"] + ".json"), "w"))
-        if (age > IDLE_KILL_S and not rec.get("was_busy")) or age > MAX_AGE_S:
+        if (age > rec.get("idle_s", IDLE_KILL_S) and not rec.get("was_busy")) or age > MAX_AGE_S:
             stop(rec)
             try:
                 gh.req("DELETE", f"/repos/{rec['repo']}/actions/runners/{rec['runner_id']}")
@@ -170,17 +184,18 @@ def reap(gh):
             log(f"{rec['name']}: stopped ({'too old' if age > MAX_AGE_S else 'idle, no job'} after {int(age)} s)")
 
 
-def start(gh, repo, kind, spec):
+def start(gh, repo, kind, spec, idle_s=None, why="queued job"):
     slug = repo.split("/")[1].lower()
     name = f"od-{slug}-{kind}-{int(time.time())}"
     labels = ["self-hosted"] + spec["labels"]
     if DRY:
-        log(f"DRY: would start {name} {labels}")
-        return
+        log(f"DRY: would start {name} {labels} ({why})")
+        return True
     jit = gh.req("POST", f"/repos/{repo}/actions/runners/generate-jitconfig",
                  {"name": name, "runner_group_id": 1, "labels": labels, "work_folder": "_work"})
     cfg, rid = jit["encoded_jit_config"], jit["runner"]["id"]
-    rec = {"name": name, "repo": repo, "kind": kind, "runner_id": rid, "started": time.time(), "labels": labels}
+    rec = {"name": name, "repo": repo, "kind": kind, "runner_id": rid, "started": time.time(), "labels": labels,
+           "idle_s": idle_s or IDLE_KILL_S, "why": why}
     if kind.startswith("docker"):  # "docker", or "docker-<x>" for a second spec with other mounts
         cmd = ["docker", "run", "-d", "--rm", "--name", name, "--network", "bridge",
                "-e", "RUNNER_JITCONFIG", "--security-opt", "no-new-privileges:true", "--cap-drop", "ALL",
@@ -200,7 +215,7 @@ def start(gh, repo, kind, spec):
         if r.returncode != 0:
             log(f"{name}: docker run failed: {r.stderr.strip()[:300]}")
             gh.req("DELETE", f"/repos/{repo}/actions/runners/{rid}")
-            return
+            return False
     else:
         d = spec["dir"]
         out = open(os.path.join(STATE, name + ".out"), "w")
@@ -209,7 +224,139 @@ def start(gh, repo, kind, spec):
                              cwd=d, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         rec["pid"] = p.pid
     json.dump(rec, open(os.path.join(STATE, "running", name + ".json"), "w"))
-    log(f"{name}: started for {repo} {labels}")
+    started = True
+    log(f"{name}: started for {repo} {labels} ({why})")
+    return started
+
+
+def serve_queued(gh, repo, kinds, jobs):
+    """Start one runner per kind when a queued job wants its labels and no runner of it is waiting."""
+    mine = [r for r in records() if r["repo"] == repo]
+    for kind, spec in kinds.items():
+        ours = {l.lower() for l in spec["labels"]} | {"self-hosted"}
+        want = sum(1 for j in jobs if j <= ours)
+        running = [r for r in mine if r["kind"] == kind]
+        waiting = [r for r in running if not r.get("was_busy")]
+        if want > len(waiting) and len(running) < spec.get("max", 1):
+            try:
+                start(gh, repo, kind, spec)
+            except Exception as e:
+                log(f"{repo} {kind}: could not start a runner: {e}")
+
+
+def read_wants(conf):
+    """Open wants for repos in our config: {repo: want}. Expired, broken or unknown ones are removed."""
+    out = {}
+    try:
+        names = os.listdir(WANT_DIR)
+    except OSError:
+        return out
+    now = time.time()
+    prewarm = {r.lower() for r in conf.get("prewarm", [])}
+    repos = {r.lower(): r for r in conf["repos"]}
+    for n in names:
+        if not n.endswith(".json"):
+            continue
+        p = os.path.join(WANT_DIR, n)
+        try:
+            w = json.load(open(p))
+            until = calendar.timegm(time.strptime(w["until"][:19], "%Y-%m-%dT%H:%M:%S"))
+            repo = repos.get(str(w["repo"]).lower())
+            ok = (w.get("version") == 1 and repo and until > now and isinstance(w.get("labels"), list)
+                  and w.get("reason") in ("dispatch", "prewarm") and (w["reason"] == "dispatch" or repo.lower() in prewarm))
+        except Exception:
+            ok = False
+        if not ok:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+            continue
+        w["repo"], w["_file"] = repo, p
+        w["labels"] = [str(l).lower() for l in w["labels"]]
+        out[repo] = w
+    return out
+
+
+def want_state():
+    try:
+        return json.load(open(os.path.join(STATE, "wants.json")))
+    except Exception:
+        return {}
+
+
+def save_want_state(st, wants):
+    keep = {f"{w['repo']}@{w.get('at')}" for w in wants.values()}
+    st = {k: v for k, v in st.items() if k in keep}
+    json.dump(st, open(os.path.join(STATE, "wants.json.tmp"), "w"))
+    os.replace(os.path.join(STATE, "wants.json.tmp"), os.path.join(STATE, "wants.json"))
+    return st
+
+
+def serve_wants(gh, conf, wants, st):
+    """Start, once per want, a runner of each kind that carries a wanted label (unless one is already waiting)."""
+    for repo, w in wants.items():
+        key = f"{repo}@{w.get('at')}"
+        done = set(st.get(key, []))
+        mine = [r for r in records() if r["repo"] == repo]
+        for kind, spec in conf["repos"][repo].items():
+            if kind in done or not ({l.lower() for l in spec["labels"]} & set(w["labels"])):
+                continue
+            running = [r for r in mine if r["kind"] == kind]
+            if any(not r.get("was_busy") for r in running):
+                done.add(kind)  # one is already waiting for a job
+            elif len(running) < spec.get("max", 1):
+                try:
+                    if start(gh, repo, kind, spec, PREWARM_IDLE_S if w["reason"] == "prewarm" else IDLE_KILL_S, f"want: {w['reason']}"):
+                        done.add(kind)
+                except Exception as e:
+                    log(f"{repo} {kind}: could not start a wanted runner: {e}")
+            # else: every runner of this kind is busy (max reached); try again on the next look
+        st[key] = sorted(done)
+
+
+def write_heartbeat(served):
+    os.makedirs(os.path.dirname(HEARTBEAT), exist_ok=True)
+    hb = {"version": 1, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repos": served,
+          "wants": WANT_DIR, "kick": f"gui/{os.getuid()}/{LAUNCHD_LABEL}"}
+    json.dump(hb, open(HEARTBEAT + ".tmp", "w"), indent=1)
+    os.replace(HEARTBEAT + ".tmp", HEARTBEAT)
+
+
+def fast_loop(gh, conf, served, lock):
+    """While a dispatch want is open: every FAST_S s, serve wants and queued jobs of the wanted repos only."""
+    t0 = time.time()
+    last_hb = t0
+    st = want_state()
+    while time.time() - t0 < FAST_MAX_S:
+        wants = {r: w for r, w in read_wants(conf).items() if w["reason"] == "dispatch"}
+        if not wants:
+            break
+        time.sleep(FAST_S)
+        os.utime(lock)  # keep the tick lock fresh, so a launchd tick does not take over
+        reap(gh)
+        serve_wants(gh, conf, wants, st)
+        for repo, w in wants.items():
+            try:
+                jobs = queued_jobs(gh, repo)
+            except Exception as e:
+                log(f"{repo}: could not list jobs: {e}")
+                continue
+            serve_queued(gh, repo, conf["repos"][repo], jobs)
+            # Done: every wanted runner was started, all have exited, and nothing is queued.
+            alive_here = [r for r in records() if r["repo"] == repo]
+            wanted_kinds = {k for k, s in conf["repos"][repo].items() if {l.lower() for l in s["labels"]} & set(w["labels"])}
+            if not jobs and not alive_here and wanted_kinds <= set(st.get(f"{repo}@{w.get('at')}", [])):
+                try:
+                    os.remove(w["_file"])
+                except OSError:
+                    pass
+                log(f"{repo}: want done ({int(time.time() - t0)} s fast loop)")
+        st = save_want_state(st, wants)
+        gh.save()
+        if time.time() - last_hb > 30:
+            write_heartbeat(served)
+            last_hb = time.time()
 
 
 def main():
@@ -223,6 +370,12 @@ def main():
     try:
         conf = json.load(open(CONF))
         gh = GH()
+        # A want (the dashboard just started a run): start its runners before the slower look at every repo.
+        early = read_wants(conf)
+        if early:
+            st = want_state()
+            serve_wants(gh, conf, early, st)
+            save_want_state(st, early)
         reap(gh)
         served = {}
         for repo, kinds in conf["repos"].items():
@@ -232,22 +385,15 @@ def main():
             except Exception as e:
                 log(f"{repo}: could not list jobs: {e}")
                 continue
-            mine = [r for r in records() if r["repo"] == repo]
-            for kind, spec in kinds.items():
-                ours = {l.lower() for l in spec["labels"]} | {"self-hosted"}
-                want = sum(1 for j in jobs if j <= ours)
-                running = [r for r in mine if r["kind"] == kind]
-                waiting = [r for r in running if not r.get("was_busy")]
-                if want > len(waiting) and len(running) < spec.get("max", 1):
-                    try:
-                        start(gh, repo, kind, spec)
-                    except Exception as e:
-                        log(f"{repo} {kind}: could not start a runner: {e}")
+            serve_queued(gh, repo, kinds, jobs)
+        wants = read_wants(conf)
+        if wants:
+            st = want_state()
+            serve_wants(gh, conf, wants, st)
+            save_want_state(st, wants)
         gh.save()
-        os.makedirs(os.path.dirname(HEARTBEAT), exist_ok=True)
-        hb = {"version": 1, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repos": served}
-        json.dump(hb, open(HEARTBEAT + ".tmp", "w"), indent=1)
-        os.replace(HEARTBEAT + ".tmp", HEARTBEAT)
+        write_heartbeat(served)
+        fast_loop(gh, conf, served, lock)
         if os.environ.get("SD_ONDEMAND_VERBOSE") == "1":
             print(f"calls={gh.calls}", file=sys.stderr)
     finally:
