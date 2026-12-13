@@ -21,6 +21,7 @@ const seen = (g.__sdRunEnds ??= new Map<string, string>());
 export function runEndedSinceLastLook(repo: string, runs: { id: string; state: string; finishedAt: number | null }[]): boolean {
   const now = newestFinished(runs);
   const before = seen.get(repo);
-  if (now) seen.set(repo, now);
+  // Remember "none finished yet" too, so the first run that ends counts; a list that has only aged out keeps the last.
+  if (now || before === undefined) seen.set(repo, now);
   return before !== undefined && now !== "" && now !== before;
 }

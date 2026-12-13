@@ -232,7 +232,10 @@ export async function pinStage(repo: string, stageId: string, pin: boolean): Pro
   const login = await gh.currentLogin();
   if (!login) return "Sign in with GitHub first";
   const r = await gh.performAction(login, { repo, stageId, action: pin ? "pin" : "unpin" });
-  return r.ok ? null : r.error;
+  if (!r.ok) return r.error;
+  // Shown in the run window like any run, so the page refreshes the moment the pin has landed.
+  await runs.notePending(repo, stageId, pin ? "pin" : "unpin", login);
+  return null;
 }
 
 /**

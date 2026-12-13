@@ -80,10 +80,12 @@ test("pin goes through the workflow and then blocks updates", async ({ page, req
   await page.getByText(/Pin a version and runners/).click(); // closed section at the bottom
   await page.getByRole("button", { name: "Pin staging" }).click();
   await dispatched(request, "pin", "staging");
+  const win = page.getByRole("complementary", { name: "Runs in progress" });
+  await expect(win.getByText(/Pinning staging/)).toBeVisible();
   await ctl(request, "finish");
-  await page.reload();
-  // Pages render from the cache first and refresh in the background (0.7.1): the pin can take until the next poll.
-  await expect(page.getByText(/Staging is pinned/)).toBeVisible({ timeout: 20_000 });
+  // The run window follows the pin like any run, and the page refreshes when it has landed: no reload needed.
+  await expect(win.getByText("Staging pinned")).toBeVisible();
+  await expect(page.getByText(/Staging is pinned/)).toBeVisible();
 });
 
 test("approve on review, then put live", async ({ page, request }) => {

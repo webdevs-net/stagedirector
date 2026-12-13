@@ -27,6 +27,13 @@ Safety on rails, so your team can go fast.
 
 ---
 
+## New in 0.7.2
+
+- **Up to date the moment a run ends.** A pin shows in the run window, and the page shows the result as soon as any run finishes.
+- **Says what it's waiting for.** A run held behind another one says so: "Waiting for the content apply to finish".
+- **Runners start sooner.** A press asks for runners first; actions come from a local cache; a kept work folder checks out in about a second.
+- **Quieter project page.** "On this computer" folds away unless it needs a look.
+
 ## New in 0.7.1
 
 - **Pages open at once.** Project pages come straight from the cache and refresh in the background.

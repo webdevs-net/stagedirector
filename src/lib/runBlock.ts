@@ -11,6 +11,8 @@ export const KIND_LABEL: Record<ActiveRun["kind"], string> = {
   "content-preview": "A content preview",
   "content-apply": "A content apply",
   preflight: "The go-live check",
+  pin: "A pin",
+  unpin: "An unpin",
 };
 
 function ago(ms: number): string {

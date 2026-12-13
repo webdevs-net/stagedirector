@@ -297,7 +297,7 @@ export { repoToSlug, RUN_STEPS };
 
 // ---- Runs (mock). The data layer replaces these with GitHub workflow-run polling. ----
 
-export type RunKind = "update" | "put-live" | "undo" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "preflight";
+export type RunKind = "update" | "put-live" | "undo" | "clear-cache" | "snapshot" | "copy-live" | "content-preview" | "content-apply" | "preflight" | "pin" | "unpin";
 
 export interface ActiveRun {
   id: string;

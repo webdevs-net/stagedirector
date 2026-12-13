@@ -15,6 +15,11 @@ describe("a run that ends drops the project's cached page reads", () => {
     expect(runEndedSinceLastLook(repo, [run("1", "passed", 10), run("2", "passed", 30)])).toBe(true);
     expect(runEndedSinceLastLook(repo, [run("1", "passed", 10), run("2", "passed", 30)])).toBe(false);
   });
+  it("counts the first run that ends after a look with none finished", () => {
+    const repo = `o/r-${Math.random()}`;
+    expect(runEndedSinceLastLook(repo, [run("1", "running", null)])).toBe(false);
+    expect(runEndedSinceLastLook(repo, [run("1", "passed", 10)])).toBe(true);
+  });
   it("does not count finished runs ageing out of the list", () => {
     const repo = `o/r-${Math.random()}`;
     runEndedSinceLastLook(repo, [run("1", "passed", 10)]);

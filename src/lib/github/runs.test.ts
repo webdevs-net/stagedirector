@@ -24,8 +24,10 @@ describe("GitHub runs as run-window runs", () => {
     expect(r.progress).toBe(100);
   });
 
-  it("skips pin runs", () => {
-    expect(toActiveRun({ ...base, action: "pin", state: "running" }, config, "x/y", null, null)).toBeNull();
+  it("shows pin runs, so the page refreshes when the pin has landed", () => {
+    const r = toActiveRun({ ...base, action: "pin", state: "running" }, config, "x/y", null, null)!;
+    expect(r.kind).toBe("pin");
+    expect(r.steps).toEqual(["Checking who asked", "Pinning the stage"]);
   });
 
   it("a refused deploy is 'refused': nothing ticked, no full bar, the reason kept", () => {

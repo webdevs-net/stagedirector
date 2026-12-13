@@ -10,6 +10,11 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+## 0.7.2 - 2026-12-12
+
+Runs that start sooner and say what they are waiting for, and a page that is up to date the moment a run ends. Highlights: a pin shows in the run window and the page shows it at once; a run held behind another says so; on-demand runners start sooner (local action cache, runners asked for first, faster checkout on kept work folders); "On this computer" folds away unless it needs a look. Nothing for projects to do.
+
+- Fix (since 0.7.1): the page shows what a run changed as soon as it ends. Pages read from a 20-second cache since 0.7.1 and nothing cleared it when a run finished, so a pin, or the staging card after a deploy, could show the old state for up to a minute. Now the dashboard drops a project's cached reads when it sees one of its runs end, and pin and unpin show in the run window like any other run ("Pinning staging…", then "Staging pinned"), so the page refreshes the moment the pin has landed.
 - Project page, local mode: "On this computer" no longer sits at the top all the time. When the checkout only has uncommitted files (everyday work), it is one folded line further down the page, and the update button gets a quiet note: "Updates use the main branch on GitHub. Not included: 14 uncommitted files on this computer", with a link that opens the file list. The full card still shows near the top when something needs a look: commits not pushed, or a merge conflict.
 - On-demand launcher: a native runner that had finished stayed a zombie process while a long fast loop ran, so the launcher took it for a runner still waiting and started none for the next job (that job waited for the 60 s tick: 84 s in one Photosurgeon staging run). It now reaps finished runners. And a finished want is removed only if the file still holds that want, not a newer press's.
 - A press asks the on-demand launcher for its runners first, then checks the press with GitHub (project, role and approval read side by side instead of one after another), so the runners come online while the dashboard is still checking.
