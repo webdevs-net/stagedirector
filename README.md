@@ -27,6 +27,16 @@ Safety on rails, so your team can go fast.
 
 ---
 
+## New in 0.7
+
+- **Push any kind of content, not only pages and posts.** Photos, galleries, menus: whatever rows the site's scripts list. The Overview card counts them by type ("2,747 photos, 43 galleries, 1 menu changed on staging"), and the review page groups the rows by type, with a tick box for each group and big groups folded.
+- **A new look: charcoal and gold.** In light and dark. Warnings are rust, so they never look like the gold brand.
+- **Runners that start when you press.** A machine that must not sit polling GitHub (such as a signing Mac) starts its runner only when someone presses its stage.
+- **A card for every stage you press.** Projects with more than three stages get a card and an update button for each one in between.
+- **Security updates.** sharp and Next.js's own postcss are on fixed versions; no open Dependabot alerts.
+
+All changes are in the [changelog](CHANGELOG.md).
+
 ## New in 0.6
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-content-dark.png"><img src="docs/screenshots/overview-content.png" alt="The Content card on a project Overview: 5 pages and posts changed on staging, not on live, with one Review and push content button" width="900"></picture>
