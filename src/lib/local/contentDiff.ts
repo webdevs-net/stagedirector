@@ -4,9 +4,14 @@
 // project page is opened, at most one at a time per project, again on focus when the copy is over a minute
 // old. `compare` reads those local copies (milliseconds) and is re-run only after a fetch.
 // Read-only: neither command may change a stage.
+// The scripts come from the project's own branch (config.branch on origin), taken out of the checkout's git into
+// ~/.stagedirector/tools/<owner>~<repo>/, so they run whatever branch or unsaved work the checkout has open.
+// The checkout's files are never touched; only its origin/<branch> ref is fetched.
 import "server-only";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, renameSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import type { ProjectConfig } from "@/lib/types";
 import { localPaths, onLocalhost } from "./git";
 import { commandArgv, parseContentDiff, type ContentDiff } from "./contentDiffParse";
@@ -27,6 +32,8 @@ interface Entry {
   error: string | null;
   diff: ContentDiff | null;
   compareMs: number | null;
+  /** Where the scripts were taken out to (set by the first fetch). */
+  toolsDir?: string;
   /** fetchedAt the diff was computed from (null = the copies on disk before any fetch); undefined = not compared yet. */
   diffOf?: number | null;
 }
@@ -64,6 +71,43 @@ function run(dir: string, argv: string[], timeout: number): Promise<string> {
   );
 }
 
+function git(dir: string, args: string[], timeout = 20_000): Promise<string> {
+  return new Promise((resolve, reject) => execFile("git", ["-C", dir, ...args], { timeout, maxBuffer: 1 << 20 }, (err, out) => (err ? reject(err) : resolve(String(out)))));
+}
+
+/**
+ * The commands' scripts as committed on origin/<branch>: fetch that ref, then extract the folders the two
+ * commands start from into ~/.stagedirector/tools/<owner>~<repo>/ (again only when the commit changed).
+ * Returns that folder, or null when it cannot (then the error says why).
+ */
+async function toolsFrom(repo: string, dir: string, config: ProjectConfig): Promise<string> {
+  const branch = config.branch || "main";
+  await git(dir, ["fetch", "-q", "origin", branch]).catch(() => undefined); // offline: use the last fetched ref
+  const sha = (await git(dir, ["rev-parse", `origin/${branch}^{commit}`])).trim();
+  const out = join(homedir(), ".stagedirector", "tools", repo.replace("/", "~"));
+  const stamp = join(out, ".sd-commit");
+  if (existsSync(stamp) && readFileSync(stamp, "utf8").trim() === sha) return out;
+  const cd = config.tools!.contentDiff!;
+  const folders = [...new Set([cd.fetch, cd.compare].map((c) => commandArgv(c)?.[0]).filter((x): x is string => !!x).map((f) => dirname(f.replace(/^\.\//, ""))))];
+  const tmp = `${out}.new-${process.pid}`;
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { recursive: true, mode: 0o700 });
+  await new Promise<void>((resolve, reject) => {
+    const paths = folders.includes(".") ? [] : folders;
+    const arch = spawn("git", ["-C", dir, "archive", "--format=tar", sha, "--", ...paths]);
+    const tar = spawn("tar", ["-x", "-C", tmp]);
+    arch.stdout.pipe(tar.stdin);
+    let err = "";
+    arch.stderr.on("data", (d) => (err += d));
+    const t = setTimeout(() => { arch.kill(); tar.kill(); }, 30_000);
+    tar.on("close", (code) => { clearTimeout(t); return code === 0 ? resolve() : reject(new Error(err.trim().split("\n").pop() || `cannot take ${folders.join(", ")} from origin/${branch}`)); });
+  });
+  writeFileSync(join(tmp, ".sd-commit"), sha);
+  rmSync(out, { recursive: true, force: true });
+  renameSync(tmp, out);
+  return out;
+}
+
 /** The project's checkout, when this dashboard may run its contentDiff commands; else null. */
 function checkout(repo: string, config: ProjectConfig): string | null {
   if (!config.tools?.contentDiff) return null;
@@ -72,7 +116,8 @@ function checkout(repo: string, config: ProjectConfig): string | null {
   return dir && existsSync(dir) ? dir : null;
 }
 
-function startFetch(repo: string, dir: string, cmd: string): void {
+function startFetch(repo: string, dir: string, config: ProjectConfig): void {
+  const cmd = config.tools!.contentDiff!.fetch;
   const e = entry(repo);
   if (e.fetching) return;
   const argv = commandArgv(cmd);
@@ -82,7 +127,11 @@ function startFetch(repo: string, dir: string, cmd: string): void {
   }
   const t0 = Date.now();
   e.fetchStartedAt = t0;
-  e.fetching = run(dir, argv, FETCH_TIMEOUT_MS)
+  e.fetching = toolsFrom(repo, dir, config)
+    .then((tools) => {
+      e.toolsDir = tools;
+      return run(tools, argv, FETCH_TIMEOUT_MS);
+    })
     .then(() => {
       e.fetchedAt = Date.now();
       e.fetchMs = e.fetchedAt - t0;
@@ -110,7 +159,7 @@ export async function warmContentDiff(repo: string, config: ProjectConfig, maxAg
     const age = e.fetchedAt ? Date.now() - e.fetchedAt : Infinity;
     // After a failure, wait as long as for a stale copy before trying again (no loop on a down server).
     const sinceTry = e.fetchStartedAt ? Date.now() - e.fetchStartedAt : Infinity;
-    if (age > maxAgeMs && sinceTry > Math.min(maxAgeMs, CONTENT_DIFF_FRESH_MS)) startFetch(repo, dir, config.tools.contentDiff.fetch);
+    if (age > maxAgeMs && sinceTry > Math.min(maxAgeMs, CONTENT_DIFF_FRESH_MS)) startFetch(repo, dir, config);
   } catch {
     /* display only */
   }
@@ -127,10 +176,11 @@ export async function readContentDiff(repo: string, config: ProjectConfig): Prom
     // Compare once per fetch. Before the first fetch of this dashboard, compare whatever copies are already on disk.
     if (e.diffOf === undefined || e.diffOf !== e.fetchedAt) {
       const argv = commandArgv(config.tools.contentDiff.compare);
-      if (argv) {
+      const tools = e.toolsDir ?? join(homedir(), ".stagedirector", "tools", repo.replace("/", "~"));
+      if (argv && existsSync(tools)) {
         const t0 = Date.now();
         try {
-          const diff = parseContentDiff(await run(dir, argv, COMPARE_TIMEOUT_MS));
+          const diff = parseContentDiff(await run(tools, argv, COMPARE_TIMEOUT_MS));
           e.compareMs = Date.now() - t0;
           if (diff) {
             e.diff = diff;
@@ -139,7 +189,7 @@ export async function readContentDiff(repo: string, config: ProjectConfig): Prom
         } catch (err) {
           if (e.fetchedAt !== null || !e.fetching) e.error ??= `Compare failed: ${(err as Error).message}`;
         }
-      } else e.error = "tools.contentDiff.compare must start with a script inside the project";
+      } else if (!argv) e.error = "tools.contentDiff.compare must start with a script inside the project";
       e.diffOf = e.fetchedAt;
     }
     return {

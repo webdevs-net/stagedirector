@@ -283,8 +283,11 @@ tools:
     compare: scripts/content-diff.sh compare --json  # compare those local copies; milliseconds, no network
 ```
 
-- Each command is split on spaces and run without a shell, with the checkout as working folder. The first word
-  must be a path inside the project (no leading `/`, no `..`).
+- Each command is split on spaces and run without a shell. The first word must be a path inside the project (no
+  leading `/`, no `..`). The scripts are the ones committed on the project's `branch` on origin, not the
+  checkout's working files: the dashboard fetches `origin/<branch>` in the checkout and extracts the folders the
+  two commands start from into `~/.stagedirector/tools/<owner>~<repo>/` (again when that commit changes), and runs
+  them there. So it works whatever branch or unsaved work the checkout has open, and never touches its files.
 - Both must be **read-only** on every stage.
 - `fetch` runs in the background when a project page is opened (at most one at a time per project), and again when
   the page gets focus and the last copy is over 60 s old (or the last fetch failed, after 60 s). Timeout 90 s; on
