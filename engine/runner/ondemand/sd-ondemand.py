@@ -23,10 +23,16 @@ reason "prewarm" (a project page was opened) starts the same runners once, only 
 "prewarm" in ondemand.json, and a pre-warmed runner that gets no job is stopped after PREWARM_IDLE_S.
 Runs started elsewhere (push-triggered auto deploys) still wait for the 60 s tick.
 
+Action cache: every runner gets ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE pointing at ACTION_CACHE (read-only in
+containers), so "Set up job" unpacks actions from disk instead of downloading each one (Photosurgeon: 13 of its
+15 s). The tick fills it: the actions runners downloaded (native runners' _diag logs) and, every 6 h, the
+engine's actions by tag ("cache_actions" in ondemand.json, else CACHE_ACTIONS), as
+<owner>_<repo>/<sha>.tar.gz. A missing archive is simply downloaded by the runner as before.
+
 Token: `gh auth token` (the account gh is signed in as); never passed to a runner.
 Log: ./state/ondemand.log (one line per start/stop; nothing on an empty tick).
 """
-import calendar, json, os, subprocess, sys, time, urllib.request, urllib.error
+import calendar, glob, json, os, re, shutil, subprocess, sys, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "state")
@@ -41,6 +47,12 @@ API = "https://api.github.com"
 IDLE_KILL_S = int(os.environ.get("SD_ONDEMAND_IDLE_KILL_S", 8 * 60))  # started but never busy this long -> stop it
 MAX_AGE_S = 4 * 3600          # hard stop for a runner, whatever it is doing
 DRY = os.environ.get("SD_ONDEMAND_DRY") == "1"
+ACTION_CACHE = os.path.expanduser(os.environ.get("SD_ONDEMAND_ACTION_CACHE", "~/Sites/_stagedirector-runners/cache/actions"))
+CACHE_ACTIONS = ["actions/checkout@v5", "actions/upload-artifact@v4",
+                 "tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c"]
+CACHE_RESOLVE_S = 6 * 3600
+CODELOAD = re.compile(r"codeload\.github\.com/([\w.-]+)/([\w.-]+)/tar\.gz/([0-9a-f]{40})")
+CONTAINER_CACHE = "/home/runner/action-cache"
 os.environ["PATH"] = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 
@@ -210,6 +222,8 @@ def start(gh, repo, kind, spec, idle_s=None, why="queued job"):
             cmd += ["--group-add", str(g)]
         for k, v in spec.get("env", {}).items():
             cmd += ["-e", f"{k}={v}"]
+        if os.path.isdir(ACTION_CACHE):
+            cmd += ["-v", f"{ACTION_CACHE}:{CONTAINER_CACHE}:ro", "-e", f"ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE={CONTAINER_CACHE}"]
         cmd.append(spec.get("image", "stagedirector-runner:2.338.2"))
         r = subprocess.run(cmd, env={**os.environ, "RUNNER_JITCONFIG": cfg}, capture_output=True, text=True)
         if r.returncode != 0:
@@ -220,8 +234,9 @@ def start(gh, repo, kind, spec, idle_s=None, why="queued job"):
         d = spec["dir"]
         out = open(os.path.join(STATE, name + ".out"), "w")
         # Background priority: throttled CPU and I/O, so a stuck runner cannot take over the Mac.
+        env = {**os.environ, **({"ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE": ACTION_CACHE} if os.path.isdir(ACTION_CACHE) else {})}
         p = subprocess.Popen(["/usr/sbin/taskpolicy", "-b", "/usr/bin/nice", "-n", "10", "./run.sh", "--jitconfig", cfg],
-                             cwd=d, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+                             cwd=d, env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         rec["pid"] = p.pid
     json.dump(rec, open(os.path.join(STATE, "running", name + ".json"), "w"))
     started = True
@@ -359,6 +374,62 @@ def fast_loop(gh, conf, served, lock):
             last_hb = time.time()
 
 
+def cache_action(owner, repo, sha):
+    """Download one action archive into the cache, as the runner expects it. True when it was missing."""
+    f = os.path.join(ACTION_CACHE, f"{owner}_{repo}", f"{sha}.tar.gz")
+    if os.path.exists(f):
+        return False
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    tmp = f"{f}.{os.getpid()}.tmp"
+    req = urllib.request.Request(f"https://codeload.github.com/{owner}/{repo}/tar.gz/{sha}", headers={"User-Agent": "sd-ondemand"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as o:
+            shutil.copyfileobj(r, o)
+        os.replace(tmp, f)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    log(f"action cache: added {owner}/{repo}@{sha[:12]}")
+    return True
+
+
+def fill_action_cache(gh, conf):
+    """Keep ACTION_CACHE filled. Cheap on a tick with nothing new: a stat per runner log, no network."""
+    if DRY:
+        return
+    os.makedirs(ACTION_CACHE, exist_ok=True)
+    want = set()
+    seen_p = os.path.join(STATE, "action-cache-seen.stamp")
+    seen_at = os.path.getmtime(seen_p) if os.path.exists(seen_p) else 0
+    now = time.time()
+    for kinds in conf["repos"].values():
+        for spec in kinds.values():
+            for f in glob.glob(os.path.join(spec.get("dir", "/nonexistent"), "_diag", "Worker_*.log")):
+                if os.path.getmtime(f) >= seen_at:
+                    try:
+                        want |= set(CODELOAD.findall(open(f, errors="ignore").read()))
+                    except OSError:
+                        pass
+    res_p = os.path.join(STATE, "action-cache-resolved.stamp")
+    if now - (os.path.getmtime(res_p) if os.path.exists(res_p) else 0) > CACHE_RESOLVE_S:
+        for ref in conf.get("cache_actions", CACHE_ACTIONS):
+            name, _, tag = ref.partition("@")
+            owner, _, repo = name.partition("/")
+            try:
+                sha = tag if re.fullmatch(r"[0-9a-f]{40}", tag) else gh.req("GET", f"/repos/{owner}/{repo}/commits/{tag}")["sha"]
+                want.add((owner, repo, sha))
+            except Exception as e:
+                log(f"action cache: could not resolve {ref}: {e}")
+        open(res_p, "w").close()
+    for owner, repo, sha in sorted(want):
+        try:
+            cache_action(owner, repo, sha)
+        except Exception as e:
+            log(f"action cache: {owner}/{repo}@{sha[:12]} failed: {e}")
+    open(seen_p, "w").close()
+    os.utime(seen_p, (now, now))
+
+
 def main():
     os.makedirs(os.path.join(STATE, "running"), exist_ok=True)
     lock = os.path.join(STATE, "tick.lock")
@@ -393,6 +464,10 @@ def main():
             save_want_state(st, wants)
         gh.save()
         write_heartbeat(served)
+        try:
+            fill_action_cache(gh, conf)
+        except Exception as e:
+            log(f"action cache: {e}")
         fast_loop(gh, conf, served, lock)
         if os.environ.get("SD_ONDEMAND_VERBOSE") == "1":
             print(f"calls={gh.calls}", file=sys.stderr)

@@ -30,3 +30,18 @@ Try a tick without starting anything: `SD_ONDEMAND_DRY=1 SD_ONDEMAND_VERBOSE=1 /
 
 Turn on:  `cp net.webdevs.stagedirector-ondemand.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.webdevs.stagedirector-ondemand.plist`
 Turn off: `launchctl bootout gui/$(id -u)/net.webdevs.stagedirector-ondemand`
+
+## Action cache
+
+Each runner gets `ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE` (containers: the folder mounted read-only at
+`/home/runner/action-cache`), pointing at `~/Sites/_stagedirector-runners/cache/actions`
+(`SD_ONDEMAND_ACTION_CACHE`). "Set up job" then unpacks `actions/checkout`, `upload-artifact` and the
+Tailscale action from disk instead of downloading them each job. The tick fills the folder from the native
+runners' logs and, every 6 h, from `cache_actions` in ondemand.json (default: the engine's actions). A
+missing archive is downloaded by the runner as before. Photosurgeon: action download 13 s -> 6 s.
+
+## Pre-warm
+
+`"prewarm": ["owner/repo", ...]` in ondemand.json: opening that project's page in the dashboard starts its
+gate and stage runners (stopped after 3 min unused), so a press finds them online. Photosurgeon: Check rules
+started 5 s after the press instead of 10-75 s.

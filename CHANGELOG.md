@@ -10,6 +10,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- On-demand runners start work sooner: every runner reads GitHub actions from a local cache the launcher keeps filled (`ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE`, read-only in containers), and a project listed under `prewarm` in ondemand.json gets its runners started when its page is opened. Photosurgeon, press to the work starting: 45 s before, 40 s after (Check rules starts 5 s after the press; actions unpack in 6 s instead of 13 s). See engine/runner/ondemand/README.md.
 - A run that GitHub holds behind another run of the project says so: "Waiting for the content apply to finish · 3:48", with no step label, in the run window, the "Up next" line and the details page. Its step clock starts when its first job starts, not when it was queued (Photosurgeon's auto staging deploy showed "Checking what changed · 5:21" when 4 minutes of that were spent waiting behind an 11-minute content apply). The workflow keeps one concurrency group per project: a push run's stage is only known after the gate ("auto"), and put live, copy live and content runs read or write both stages.
 
 ## 0.7.1 - 2026-12-12
