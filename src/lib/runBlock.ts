@@ -113,5 +113,10 @@ export function queuedTitle(waiting: Pick<ActiveRun, "kind">, active: Pick<Activ
   return `Queued: ${KIND_LABEL[waiting.kind].toLowerCase()} waits for ${KIND_LABEL[active.kind].toLowerCase()}`;
 }
 
+/** A run's name without its article, for "Up next: content preview". */
+export function nextLabel(kind: ActiveRun["kind"]): string {
+  return KIND_LABEL[kind].replace(/^(an?|the) /i, "").replace(/^./, (c) => c.toLowerCase());
+}
+
 /** Said while a run is going and nothing waits yet: pressing is fine. */
 export const QUEUE_HELP = "Pressing a button now puts your run in line. It starts by itself when this one ends.";

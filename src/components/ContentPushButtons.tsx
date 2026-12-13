@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { applyContentAction, putLiveWithContentAction } from "@/app/actions";
 import { Button } from "./ui";
 import { useRuns } from "./runs/RunsProvider";
-import { contentBlock, contentMode, modeLine, describeBlockingRun, KIND_LABEL, PREVIEW_HELP, QUEUE_HELP, queuedTitle, whyCannotQueue, type ContentButton } from "@/lib/runBlock";
+import { QueueNote } from "./runs/QueueNote";
+import { contentBlock, contentMode, modeLine, PREVIEW_HELP, whyCannotQueue, type ContentButton } from "@/lib/runBlock";
 import { CONTENT_KINDS, CONTENT_KIND_LABEL, FOLD_GROUP_OVER, SELECTABLE_KINDS, clashIds, contentIdsToSend, defaultSelection, groupByType, typeCount, typeHeading, type ContentItem, type ContentKind } from "@/lib/contentPush";
 
 /**
@@ -14,23 +15,16 @@ import { CONTENT_KINDS, CONTENT_KIND_LABEL, FOLD_GROUP_OVER, SELECTABLE_KINDS, c
  * A run started here opens the same run window as every other run (progress, result, and the reason on failure).
  */
 export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyNote, changes, items, previewHeader, codeWaiting, approved, description, done = false }: { done?: boolean; description?: string; codeWaiting: boolean; approved: boolean; repo: string; stageId: string; previewRun: number | null; canApply: boolean; applyNote: string | null; changes: number; items: ContentItem[]; previewHeader: ReactNode }) {
-  const { start, stop, runs, lineFor, refresh, adopt } = useRuns();
+  const { start, runs, refresh, adopt } = useRuns();
   const router = useRouter();
-  const { active, waiting } = lineFor(repo);
   const [notice, setNotice] = useState<{ text: string; url?: string; linkLabel?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [sure, setSure] = useState(false);
   const [sureLive, setSureLive] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   // Ticks: updates and creates start ticked, type clashes start unticked. A new preview starts over.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(defaultSelection(items)));
   useEffect(() => { setPicked(new Set(defaultSelection(items))); setSure(false); setSureLive(false); }, [previewRun]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    // "started 3 minutes ago" stays true while the page sits open.
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
 
   const state = { working, canApply, applyNote, changes, hasPreview: !!previewRun, selected: picked.size, approved };
   const mode = contentMode(codeWaiting);
@@ -56,11 +50,6 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
     const w = whyCannotQueue(runs, repo);
     setNotice(w);
     return !w;
-  };
-  const cancelQueued = async () => {
-    if (!waiting) return;
-    const e = await stop(waiting.id);
-    setNotice(e ? { text: e } : null);
   };
 
   /** The ids to send, or an error shown to the person. */
@@ -131,16 +120,7 @@ export function ContentPushButtons({ repo, stageId, previewRun, canApply, applyN
         {previewRun && !done ? <p className="text-[15px] text-muted">{rowsNote}. Tick the rows below to choose what Apply writes.</p> : null}
         {sure || sureLive ? <p role="status" className="text-[15px] font-medium text-ink">This writes {rowsNote} to live. Every row is backed up first.</p> : null}
         {working ? line("shared", "Sending.", shared!) : null}
-        {active && !waiting ? line("busy", "A run is going.", { ...describeBlockingRun(active, now), text: `${describeBlockingRun(active, now).text} ${QUEUE_HELP}` }) : null}
-        {active && waiting ? (
-          <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-soft px-4 py-3 text-[15px]">
-            <p className="flex-1">
-              <span className="font-medium text-ink">{queuedTitle(waiting, active)}.</span> {describeBlockingRun(active, now).text} {KIND_LABEL[waiting.kind]} starts by itself when it ends.{" "}
-              {active.url ? <a className="text-blue-fg underline" href={active.url} target="_blank" rel="noreferrer">Run on GitHub</a> : null}
-            </p>
-            <Button onClick={cancelQueued} className="min-h-11">Cancel queued</Button>
-          </div>
-        ) : null}
+        <QueueNote repo={repo} className="" />
         {notice ? line("notice", "Not queued.", notice) : null}
         {reasonLine("preview", "Preview")}
         {done ? null : mode === "apply" ? (!sure ? reasonLine("apply", "Apply") : reasonLine("confirm", "The red button")) : null}

@@ -5,7 +5,6 @@ import { Button, ButtonLink, Card, Chevron, Icon, Page } from "@/components/ui";
 import { UpdateStagingButton } from "@/components/UpdateStagingButton";
 import { extraStages } from "@/lib/extraStages";
 import { StagingCard } from "@/components/StagingCard";
-import { RunOverlay } from "@/components/runs/RunOverlay";
 import { LocalWorkCard } from "@/components/LocalWorkCard";
 import { readLocalWork } from "@/lib/local/git";
 import { runningDetail, runningHeadline } from "@/components/runningText";
@@ -108,7 +107,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
       {local && <LocalWorkCard work={local} mainBranch={p.config.branch} />}
 
       {middle && (
-        <RunOverlay repo={p.repo}>
         <Card aria-labelledby="work-title" className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="work-title" className="text-2xl font-semibold">Everyday work</h2>
@@ -146,12 +144,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
               quiet={!!st(middle.id)?.commit && (st(middle.id)?.behindBy ?? 0) === 0 && !midRunning} />
           )}
         </Card>
-        </RunOverlay>
       )}
 
       {extras.map((x) => (
-        <RunOverlay key={x.id} repo={p.repo}>
-          <Card aria-label={x.name} className="flex flex-col gap-5">
+          <Card key={x.id} aria-label={x.name} className="flex flex-col gap-5">
             <StagingCard
               name={x.name}
               branch={`the ${p.config.branch} branch`}
@@ -173,7 +169,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
                 quiet={!!st(x.id)?.commit && (st(x.id)?.behindBy ?? 0) === 0 && !st(x.id)?.running} />
             )}
           </Card>
-        </RunOverlay>
       ))}
 
       {hasContent && middle && (
@@ -224,8 +219,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
           </details>
         ))}
       </details>
-
-      <RunOverlay repo={p.repo} stageIds={[last.id]}>
       <section aria-labelledby="live-title" className="flex flex-col gap-4 rounded-xl border border-dashed border-line-strong bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -281,7 +274,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         </p>
         {realRole === "code-owner" && <PreviewToggle base={base} sp={sp} current={isOwner ? "code-owner" : "developer"} />}
       </section>
-      </RunOverlay>
 
       <details className="flex flex-col gap-3 rounded-xl bg-card px-5 py-3 border border-line">
       <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 font-semibold">
