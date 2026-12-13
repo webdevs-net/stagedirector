@@ -27,6 +27,13 @@ Safety on rails, so your team can go fast.
 
 ---
 
+## New in 0.7.1
+
+- **Pages open at once.** Project pages come straight from the cache and refresh in the background.
+- **See what differs, instantly.** On a dashboard running on your own computer, Push content can show what differs between staging and live without starting a GitHub run (optional `tools.contentDiff` in `stagedirector.yml`).
+- **Stop answers right away.** The button turns to "Stopping…" while GitHub ends the run, so nobody presses it twice.
+- **Runners start with the run.** On-demand runners wake when you press, not on the next minute.
+
 ## New in 0.7
 
 - **Keep working while something runs.** No more "Busy" cover over the page. Press any button while a run is going and yours starts right after it; the run window shows it as "Up next", with Cancel.

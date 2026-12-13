@@ -10,6 +10,10 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-12
+
+Faster pages and a quicker look at what differs. Highlights: project pages open at once from the cache; Push content can show "What differs now" on a local dashboard without a GitHub run (optional `tools.contentDiff`), using the scripts from the project's own branch; Stop says at once that it took; on-demand runners start when the run starts. Nothing for projects to do: the new keys are optional.
+
 - What differs now runs the scripts from the project's main branch, not from whatever the local checkout has open. It fetches `origin/<branch>` and extracts the command folders into `~/.stagedirector/tools/<owner>~<repo>/` (refreshed when that commit changes); the checkout's files are never touched. Before, a checkout on another branch without the script showed `spawn scripts/content-diff.sh ENOENT`. Photosurgeon: fetch 1.35 s including the git fetch, compare 43 ms.
 - Stop shows at once that it took. GitHub needs 15–40 s to end a run on a self-hosted runner (measured on Photosurgeon tonight: 26 s and 35 s), and meanwhile the run panel kept showing the step and a live Stop button, so it looked broken and was pressed twice. Now the button turns to "Stopping…" (and cannot be pressed again) and the panel says GitHub is ending the run; an error puts the button back.
 - Project pages open at once. Every page read now comes from the cache, full reloads included (a reload used to wait up to 2 s twice for fresh GitHub data), and the browser re-renders once 2.5 s after opening to show the background refresh. The last content preview (Overview card, Push content page) is cached like the rest, and a finished run's log is kept in memory instead of being downloaded on every view. Decisions (starting an automatic preview, checking ticked rows, Apply) still read fresh. Photosurgeon overview: 0.7–2.2 s on the server and 3.2 s in the browser before; about 5 ms and 0.16 s after.
