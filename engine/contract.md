@@ -312,7 +312,8 @@ tools:
   Its last stdout line must be JSON:
 
 ```json
-{"rows": {"<id>": "<type>"}, "counts": {"photos": 12, "galleries": 1, "image-files": 40, "total": 14},
+{"rows": {"<id>": "<type>"}, "titles": {"<id>": "<title>"},
+ "counts": {"photos": 12, "galleries": 1, "image-files": 40, "total": 14},
  "files_need": 40, "staging_updated": "2026-12-12T21:04:00Z", "live_updated": "2026-12-12T20:58:13Z"}
 ```
 
@@ -320,7 +321,10 @@ tools:
   `[A-Za-z0-9_-]`, at most 40 characters; `<type>` free text, `attachment` shown as photos). `files_need`: files on
   live that still need work (Photosurgeon: image files without the copyright). `*_updated`: when each side's
   fingerprints last changed (ISO time, shown in the viewer's zone). `counts` is the script's own count (optional).
-- The page shows the counts by type, the differing ids per type (folded) and `files_need`. Display only: Preview
+  `titles` (optional): what a person calls each differing row, as staging has it ("Newest Gallery", for a photo
+  "Women's Quarter (WomensQuarter.jpg)"); one line, at most 200 characters; ids not in `rows` are ignored.
+- The page shows the counts by type, the differing rows per type (folded) by title with the id as a small detail,
+  and `files_need`. A row without a title in `titles` takes its title from the latest preview, else shows its id. Display only: Preview
   and Apply still run as workflow runs, and Apply still writes exactly what a passed preview showed.
 - Older dashboards refuse a `stagedirector.yml` with this key (unknown key): update the dashboard first.
 

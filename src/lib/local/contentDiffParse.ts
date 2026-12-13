@@ -3,6 +3,8 @@
 export interface ContentDiff {
   /** Row id -> type, for every row on the stage before live that live lacks or has differently. */
   rows: Record<string, string>;
+  /** Row id -> what a person calls it ("Newest Gallery", "Women's Quarter (WomensQuarter.jpg)"), for the rows the script knows a title for. */
+  titles: Record<string, string>;
   /** Rows by type ("photos", "galleries", "image-files", ...) plus "total", as the script counts them. */
   counts: Record<string, number>;
   /** Image files on live that still need work (e.g. the copyright written in). */
@@ -29,6 +31,11 @@ export function commandArgv(cmd: string): string[] | null {
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, 64) : typeof v === "number" && Number.isFinite(v) ? new Date(v * 1000).toISOString() : null);
 
+/** One line of plain text, at most 200 characters (control characters dropped). */
+export function cleanTitle(t: string): string {
+  return t.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
 /** compare's stdout -> ContentDiff, or null when it is not the expected JSON. */
 export function parseContentDiff(stdout: string): ContentDiff | null {
   let j: unknown;
@@ -37,7 +44,7 @@ export function parseContentDiff(stdout: string): ContentDiff | null {
   } catch {
     return null;
   }
-  const o = j as { rows?: unknown; counts?: unknown; files_need?: unknown; staging_updated?: unknown; live_updated?: unknown };
+  const o = j as { rows?: unknown; titles?: unknown; counts?: unknown; files_need?: unknown; staging_updated?: unknown; live_updated?: unknown };
   if (!o || typeof o !== "object" || !o.rows || typeof o.rows !== "object" || Array.isArray(o.rows)) return null;
   const rows: Record<string, string> = {};
   for (const [id, t] of Object.entries(o.rows as Record<string, unknown>)) {
@@ -47,7 +54,14 @@ export function parseContentDiff(stdout: string): ContentDiff | null {
   if (o.counts && typeof o.counts === "object" && !Array.isArray(o.counts)) {
     for (const [k, v] of Object.entries(o.counts as Record<string, unknown>)) if (/^[A-Za-z0-9 _-]{1,40}$/.test(k)) counts[k] = num(v);
   }
-  return { rows, counts, filesNeed: num(o.files_need), stagingUpdated: str(o.staging_updated), liveUpdated: str(o.live_updated) };
+  const titles: Record<string, string> = {};
+  if (o.titles && typeof o.titles === "object" && !Array.isArray(o.titles)) {
+    for (const [id, t] of Object.entries(o.titles as Record<string, unknown>)) {
+      const clean = typeof t === "string" ? cleanTitle(t) : "";
+      if (clean && Object.hasOwn(rows, id)) titles[id] = clean;
+    }
+  }
+  return { rows, titles, counts, filesNeed: num(o.files_need), stagingUpdated: str(o.staging_updated), liveUpdated: str(o.live_updated) };
 }
 
 /** The ids by type, ids in number order where they are numbers, types largest first. */
@@ -56,4 +70,23 @@ export function idsByType(rows: Record<string, string>): { type: string; ids: st
   for (const [id, t] of Object.entries(rows)) m.set(t, [...(m.get(t) ?? []), id]);
   const byId = (a: string, b: string) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b));
   return [...m.entries()].map(([type, ids]) => ({ type, ids: ids.sort(byId) })).sort((a, b) => b.ids.length - a.ids.length || a.type.localeCompare(b.type));
+}
+
+export interface DiffRow {
+  id: string;
+  /** The row's title, or null when neither the script nor the latest preview knows one. */
+  title: string | null;
+}
+
+/**
+ * The rows by type, for people: each row's title from compare's `titles`, else from `known` (the latest
+ * preview's titles), else null (the page then shows the id). Titled rows first, by title; then the rest by id.
+ */
+export function rowsByType(d: Pick<ContentDiff, "rows" | "titles">, known: Record<string, string> = {}): { type: string; rows: DiffRow[] }[] {
+  return idsByType(d.rows).map(({ type, ids }) => {
+    const own = (m: Record<string, string>, id: string) => (Object.hasOwn(m, id) && typeof m[id] === "string" ? cleanTitle(m[id]) : "");
+    const rows = ids.map((id) => ({ id, title: own(d.titles, id) || own(known, id) || null }));
+    const titled = rows.filter((r) => r.title).sort((a, b) => a.title!.localeCompare(b.title!, "en", { sensitivity: "base" }));
+    return { type, rows: [...titled, ...rows.filter((r) => !r.title)] };
+  });
 }

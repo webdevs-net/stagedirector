@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandArgv, idsByType, parseContentDiff } from "./contentDiffParse";
+import { cleanTitle, commandArgv, idsByType, parseContentDiff, rowsByType } from "./contentDiffParse";
 
 describe("commandArgv", () => {
   it("splits a project script command", () => {
@@ -25,6 +25,15 @@ describe("parseContentDiff", () => {
     expect(d.filesNeed).toBe(40);
     expect(d.stagingUpdated).toBe("2026-12-12T21:04:00Z");
     expect(d.liveUpdated).toBeNull();
+    expect(d.titles).toEqual({});
+  });
+  it("reads titles for listed rows only, as one clean line", () => {
+    const d = parseContentDiff(JSON.stringify({
+      rows: { "12993": "gallery", "13057": "attachment" },
+      titles: { "12993": "Newest Gallery", "13057": "Women's Quarter\n(WomensQuarter.jpg)", "999": "Not a row", constructor: "x", "12206": 5 },
+    }))!;
+    expect(d.titles).toEqual({ "12993": "Newest Gallery", "13057": "Women's Quarter (WomensQuarter.jpg)" });
+    expect(parseContentDiff(JSON.stringify({ rows: { "1": "page" }, titles: ["x"] }))!.titles).toEqual({});
   });
   it("drops bad ids and refuses other output", () => {
     expect(parseContentDiff(JSON.stringify({ rows: { "a b": "x", ok: "post" } }))!.rows).toEqual({ ok: "post" });
@@ -39,6 +48,29 @@ describe("idsByType", () => {
     expect(idsByType({ "12": "attachment", "7": "attachment", "300": "gallery", "0": "attachment" })).toEqual([
       { type: "attachment", ids: ["0", "7", "12"] },
       { type: "gallery", ids: ["300"] },
+    ]);
+  });
+});
+
+describe("cleanTitle", () => {
+  it("keeps one line of at most 200 characters", () => {
+    expect(cleanTitle("  a\tb\u0000c  ")).toBe("a b c");
+    expect(cleanTitle("x".repeat(300))).toHaveLength(200);
+  });
+});
+
+describe("rowsByType", () => {
+  const rows = { "12206": "gallery", "12993": "gallery", "13057": "attachment", "13100": "attachment" };
+  it("names rows from compare's titles, then the preview's, else leaves the id", () => {
+    const g = rowsByType({ rows, titles: { "12993": "Newest Gallery", "12206": "Architecture D", "13057": "Women's Quarter (WomensQuarter.jpg)" } }, { "13100": "From the preview", "12993": "Older name" });
+    expect(g).toEqual([
+      { type: "attachment", rows: [{ id: "13100", title: "From the preview" }, { id: "13057", title: "Women's Quarter (WomensQuarter.jpg)" }] },
+      { type: "gallery", rows: [{ id: "12206", title: "Architecture D" }, { id: "12993", title: "Newest Gallery" }] },
+    ]);
+  });
+  it("puts untitled rows last, in id order", () => {
+    expect(rowsByType({ rows: { "9": "page", "10": "page", "3": "page" }, titles: { "10": "Home" } }, { toString: "x" } as Record<string, string>)[0].rows).toEqual([
+      { id: "10", title: "Home" }, { id: "3", title: null }, { id: "9", title: null },
     ]);
   });
 });

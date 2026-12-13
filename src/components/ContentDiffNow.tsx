@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LocalTime } from "./LocalTime";
 import { typeCount, typeHeading } from "@/lib/contentPush";
-import { idsByType, type ContentDiff } from "@/lib/local/contentDiffParse";
+import { idsByType, rowsByType, type ContentDiff } from "@/lib/local/contentDiffParse";
 import type { ContentDiffView } from "@/lib/local/contentDiff";
 
 /**
  * "What differs now" (tools.contentDiff, local mode): staging's and live's content fingerprints compared on this
  * machine, no GitHub run. Shown at once from the last local copy; a fresh copy is fetched in the background when the
  * page opens or gets focus and the copy is over a minute old. Display only: Preview and Apply below stay the record.
+ * Rows show by title: compare's `titles`, else `known` (the latest preview's titles), else the id.
  */
-export function ContentDiffNow({ repo, stagingName, liveName }: { repo: string; stagingName: string; liveName: string }) {
+export function ContentDiffNow({ repo, stagingName, liveName, known }: { repo: string; stagingName: string; liveName: string; known?: Record<string, string> }) {
   const [v, setV] = useState<ContentDiffView | null>(null);
   const url = `/api/projects/${repo}/content-diff`;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -61,7 +62,7 @@ export function ContentDiffNow({ repo, stagingName, liveName }: { repo: string; 
           {v.compareMs != null ? ` · compare ${v.compareMs} ms` : ""}
         </p>
       </div>
-      {v.diff ? <Summary d={v.diff} s={s} l={l} /> : v.fetching ? <p className="text-muted">Getting {s}&apos;s and {l}&apos;s content fingerprints…</p> : null}
+      {v.diff ? <ContentDiffSummary d={v.diff} s={s} l={l} known={known} /> : v.fetching ? <p className="text-muted">Getting {s}&apos;s and {l}&apos;s content fingerprints…</p> : null}
       {v.error ? <p className="rounded-lg bg-amber-soft px-3 py-2 text-[15px] text-amber-fg">{v.error}</p> : null}
       <p className="text-sm text-muted">
         A quick check on this computer from each site&apos;s fingerprint file; nothing changes anywhere. The preview below is still what Apply uses.
@@ -70,8 +71,9 @@ export function ContentDiffNow({ repo, stagingName, liveName }: { repo: string; 
   );
 }
 
-function Summary({ d, s, l }: { d: ContentDiff; s: string; l: string }) {
+export function ContentDiffSummary({ d, s, l, known }: { d: ContentDiff; s: string; l: string; known?: Record<string, string> }) {
   const groups = idsByType(d.rows);
+  const named = rowsByType(d, known);
   const n = Object.keys(d.rows).length;
   return (
     <>
@@ -88,10 +90,23 @@ function Summary({ d, s, l }: { d: ContentDiff; s: string; l: string }) {
           Fingerprints updated: {s} {d.stagingUpdated ? <LocalTime value={d.stagingUpdated} /> : "unknown"}, {l} {d.liveUpdated ? <LocalTime value={d.liveUpdated} /> : "unknown"}.
         </p>
       ) : null}
-      {groups.map((g) => (
+      {named.map((g) => (
         <details key={g.type} className="rounded-lg border border-line-soft px-3 py-2">
-          <summary className="cursor-pointer text-[15px] font-medium">{typeHeading(g.type)} ({g.ids.length.toLocaleString("en-US")})</summary>
-          <p className="mt-2 max-h-[200px] overflow-auto break-words font-mono text-sm text-muted">{g.ids.join(", ")}</p>
+          <summary className="cursor-pointer text-[15px] font-medium">{typeHeading(g.type)} ({g.rows.length.toLocaleString("en-US")})</summary>
+          <ul className="mt-2 max-h-[240px] overflow-auto text-[15px]">
+            {g.rows.map((r) => (
+              <li key={r.id} className="flex items-baseline gap-2 py-0.5">
+                {r.title ? (
+                  <>
+                    <span className="min-w-0 flex-1 break-words">{r.title}</span>
+                    <span className="shrink-0 font-mono text-xs text-muted" title="Row id">{r.id}</span>
+                  </>
+                ) : (
+                  <span className="min-w-0 flex-1 font-mono text-sm text-muted" title="No title known; this is the row id">{r.id}</span>
+                )}
+              </li>
+            ))}
+          </ul>
         </details>
       ))}
     </>

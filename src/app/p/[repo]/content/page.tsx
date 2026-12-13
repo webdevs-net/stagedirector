@@ -4,7 +4,7 @@ import { ButtonLink, Eyebrow, Page } from "@/components/ui";
 import { ContentPushButtons } from "@/components/ContentPushButtons";
 import { getContentPreview, getLatestFailure } from "@/lib/data";
 import { RunFailureBanner } from "@/components/RunFailureBanner";
-import { changeCount, previewProblem, previewState, writtenRows } from "@/lib/contentPush";
+import { changeCount, knownTitles, previewProblem, previewState, writtenRows } from "@/lib/contentPush";
 import { ContentStepper } from "@/components/ContentStepper";
 import { LocalTime } from "@/components/LocalTime";
 import { ContentDiffNow } from "@/components/ContentDiffNow";
@@ -51,7 +51,7 @@ export default async function ContentPushPage({ params, searchParams }: PageProp
       ) : (
         <>
           <ContentStepper steps={steps} />
-          {p.config.tools?.contentDiff && before ? <ContentDiffNow repo={p.repo} stagingName={before.name} liveName={live.name} /> : null}
+          {p.config.tools?.contentDiff && before ? <ContentDiffNow repo={p.repo} stagingName={before.name} liveName={live.name} known={knownTitles(found?.preview.items ?? [])} /> : null}
           {failure ? <RunFailureBanner failure={failure} /> : null}
           {applied && found ? (
             <section aria-labelledby="done-title" className="flex flex-col gap-3 rounded-xl bg-teal-soft p-5">
