@@ -4,6 +4,7 @@ import type { ActiveRun, RunKind } from "@/lib/mock";
 import type { ProjectConfig } from "@/lib/types";
 import { configuredRepos, getOctokit, splitRepo } from "./client";
 import { mapProgress, type GhJob } from "./progress";
+import { applyStepProgress } from "./stepProgress";
 import { localRuns } from "./runprogress";
 import { contentSteps, ownLabelStep, projectContentSteps } from "../runSteps";
 import { GatewayBusy } from "./gateway";
@@ -109,7 +110,12 @@ async function whyFailed(gh: Octokit, repo: string, r: RunInfo, config: ProjectC
   return f ? { reason: f.reason, job: f.job, step: f.step, nothingWritten: f.nothingWritten } : undefined;
 }
 
+// Content runs report their own step from a file on this machine (stepProgress.ts): read it on every look, cached or not.
 async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
+  return (await runsForRaw(gh, repo)).map(applyStepProgress);
+}
+
+async function runsForRaw(gh: Octokit, repo: string): Promise<ActiveRun[]> {
   const hit = runCache.get(repo);
   if (hit && Date.now() - hit.at < RUN_TTL) return hit.runs;
   const config = await configOf(gh, repo);

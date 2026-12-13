@@ -216,6 +216,22 @@ tools:
   check the gate makes first, and the step that takes longest second, if it matters which one shows.
 - Older dashboards refuse a `stagedirector.yml` with these keys (unknown key): update the dashboard first.
 
+**Step reports (optional, display only).** A command can say which of its own labels it is on, so the run window
+stops guessing from the workflow's phases. While it runs, it writes (replacing the file each time)
+`$STAGEDIRECTOR_PROGRESS_FILE` if set, else `~/.stagedirector/progress/$GITHUB_RUN_ID.json`, on the runner:
+
+```json
+{"step": 5, "label": "Writing copyright into image files", "detail": "4,210 of 14,615", "at": "2026-12-13T06:40:00Z"}
+```
+
+- `step`: 1-based into `previewSteps` / `applySteps` (the run's own list). The window ticks the steps before it and
+  shows it as current, with `detail` in brackets (at most 120 characters). It may also print
+  `STAGEDIRECTOR_STEP=<n> <label> (<detail>)` in its log for people reading the log; the dashboard reads the file.
+- A dashboard on the same machine reads `~/.stagedirector/progress/<run id>.json` (or
+  `STAGEDIRECTOR_STEP_PROGRESS_DIR/<run id>.json`) while a content preview or apply is in progress. No file, a
+  broken one, a step out of range, or an `at` over 30 minutes old: the window falls back to the phases as above.
+- Only useful with a runner on the dashboard's machine and the same home folder (a native runner, not a container).
+
 **Preview** (`action: content-preview`, `tools.pushContent.preview`). Exports the stage before live and
 dry-runs the import on this stage. It must change nothing on this stage. It must print, each on its own line:
 

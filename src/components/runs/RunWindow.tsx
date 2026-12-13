@@ -152,7 +152,7 @@ export function RunWindow() {
                 {stopping[r.id] ? (
                   <p role="status" aria-live="polite" className="font-medium">Stopping. GitHub is ending the run; this can take up to a minute, and nothing further is done meanwhile. <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
                 ) : (
-                  <p aria-live="polite" className="font-medium">{r.steps[r.step]} <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
+                  <p aria-live="polite" className="font-medium">{r.steps[r.step]}{r.stepDetail ? <span className="font-normal"> ({r.stepDetail})</span> : null} <span className="font-normal text-muted">· {elapsed(r, now)}</span></p>
                 )}
                 <div role="progressbar" aria-label="Progress" aria-valuenow={r.progress} aria-valuemin={0} aria-valuemax={100} className="h-3 overflow-hidden rounded-full bg-track">
                   <div className="h-full rounded-full bg-blue transition-[width] duration-700" style={{ width: `${r.progress}%` }} />
