@@ -5,6 +5,7 @@ import type { ProjectConfig } from "@/lib/types";
 import { configuredRepos, getOctokit, splitRepo } from "./client";
 import { mapProgress, type GhJob } from "./progress";
 import { localRuns } from "./runprogress";
+import { contentSteps, ownLabelStep, projectContentSteps } from "../runSteps";
 import { GatewayBusy } from "./gateway";
 import { waitingForRunner } from "./runners";
 import { readConfig, recentRuns, resolveRunStage, runFailureReason, runLog, type RunInfo } from "./repo";
@@ -73,8 +74,9 @@ export function toActiveRun(r: RunInfo, config: ProjectConfig, repo: string, job
   if (!stage) return null;
   const kind = kindOf(r.action, config, stage.id);
   if (!kind) return null;
-  const steps = kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : kind === "preflight" ? ["Checking staging matches main", "Checking live and staging match", "Checking the backup"] : kind === "content-preview" ? ["Exporting staging's pages and posts", "Dry run on live (nothing changes)"] : kind === "content-apply" ? ["Checking the export is the one previewed", "Backing up rows on live", "Writing pages and posts to live", "Making sure the site still loads"] : undefined;
-  const p = mapProgress(jobs ?? [], steps);
+  const steps = kind === "clear-cache" ? ["Clearing cache", "Making sure the site still loads"] : kind === "copy-live" ? ["Backing up staging", "Copying new posts and users from live", "Checking nothing on staging was lost"] : kind === "preflight" ? ["Checking staging matches main", "Checking live and staging match", "Checking the backup"] : kind === "content-preview" || kind === "content-apply" ? contentSteps(kind, config) : undefined;
+  const own = projectContentSteps(kind, config) !== null;
+  const p = mapProgress(jobs ?? [], steps, own);
   const running = r.state === "running" || r.state === "queued";
   // A failed run that was refused before it changed anything is not a failure to undo (src/lib/refusal.ts).
   const refused = !running && r.state === "failed" && !!refusal;
@@ -125,7 +127,7 @@ async function runsFor(gh: Octokit, repo: string): Promise<ActiveRun[]> {
       if (!a) continue;
       if (a.state === "failed") a.failure = await whyFailed(gh, repo, r, config);
       if (running) {
-        a.step = Math.min(r.step, a.steps.length - 1);
+        a.step = projectContentSteps(a.kind, config) ? ownLabelStep(r.step, a.steps.length) : Math.min(r.step, a.steps.length - 1);
         a.progress = Math.round(((a.step + 0.5) / a.steps.length) * 100);
       }
       out.push(a);

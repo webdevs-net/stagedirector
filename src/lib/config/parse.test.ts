@@ -16,6 +16,18 @@ describe("parseConfig", () => {
     expect(cfg.tools?.clearCache).toBe("scripts/clear-cache.sh");
   });
 
+  it("reads a project's own Push content labels and line, and refuses empty ones", () => {
+    const base = `version: 1\nname: X\nstages:\n  - {id: local, name: Local, pushers: none, trigger: manual}\n`;
+    const cfg = parseConfig(
+      `${base}tools:\n  pushContent:\n    preview: a\n    apply: b\n    description: Photo details and gallery text.\n    previewSteps: [Reading photos, Comparing with live]\n    applySteps: [Checking, Writing]\n`,
+    );
+    expect(cfg.tools?.pushContent).toEqual({ preview: "a", apply: "b", description: "Photo details and gallery text.", previewSteps: ["Reading photos", "Comparing with live"], applySteps: ["Checking", "Writing"] });
+    expect(parseConfig(`${base}tools:\n  pushContent: {preview: a, apply: b}\n`).tools?.pushContent?.previewSteps).toBeUndefined();
+    expect(safeParseConfig(`${base}tools:\n  pushContent: {preview: a, apply: b, previewSteps: []}\n`).ok).toBe(false);
+    expect(safeParseConfig(`${base}tools:\n  pushContent: {preview: a, apply: b, applySteps: [""]}\n`).ok).toBe(false);
+    expect(safeParseConfig(`${base}tools:\n  pushContent: {preview: a, apply: b, steps: [x]}\n`).ok).toBe(false);
+  });
+
   it("defaults branch to main", () => {
     const cfg = parseConfig(`version: 1\nname: X\nstages:\n  - {id: local, name: Local, pushers: none, trigger: manual}\n`);
     expect(cfg.branch).toBe("main");

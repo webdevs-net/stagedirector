@@ -2,6 +2,8 @@
 
 ## Shared type changes (src/lib/types.ts)
 
+- 2026-12-12 (push content labels): `ProjectConfig.tools.pushContent` gains optional `description?: string`, `previewSteps?: string[]` and `applySteps?: string[]` (display only; see engine/contract.md "tools.pushContent" and `src/lib/runSteps.ts`).
+
 - 2026-12-01 (preflight): `ProjectConfig.tools.preflight?: string`; `ActivityEvent.action` and `ActivityRequest.wants` gain `"preflight"` (Check before going live tile).
 
 - 2026-12-01 (push content): `ProjectConfig.tools.pushContent?: { preview; apply }`; `ActivityEvent.action` and `wants` gain `"content-preview"` and `"content-apply"`.

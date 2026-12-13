@@ -22,12 +22,14 @@ test("project page shows stages, waiting changes and the live lock", async ({ pa
   await expect(page.getByRole("heading", { name: "Live site", exact: true })).toBeVisible();
 });
 
-test("update staging: run window, overlay, Stop", async ({ page }) => {
+test("update staging: run window, page stays usable, Stop", async ({ page }) => {
   await page.goto(MP);
   await page.getByRole("button", { name: /Update staging from (the )?main( branch)?/ }).click();
   const win = page.getByRole("complementary", { name: "Runs in progress" });
   await expect(win.getByText(/Updating staging/)).toBeVisible();
-  await expect(page.getByText("Busy · one run at a time").first()).toBeVisible();
+  // No cover over the page: the button stays pressable and says a press waits in line.
+  await expect(page.getByText(/Busy right now\. You can still press/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Update staging from (the )?main( branch)?/ })).toBeEnabled();
   await win.getByRole("button", { name: "Stop" }).click();
   await expect(win.getByText("Stopped — nothing changed")).toBeVisible();
 });

@@ -29,11 +29,14 @@ Safety on rails, so your team can go fast.
 
 ## New in 0.7
 
-- **Push any kind of content, not only pages and posts.** Photos, galleries, menus: whatever rows the site's scripts list. The Overview card counts them by type ("2,747 photos, 43 galleries, 1 menu changed on staging"), and the review page groups the rows by type, with a tick box for each group and big groups folded.
+- **Keep working while something runs.** No more "Busy" cover over the page. Press any button while a run is going and yours starts right after it; the run window shows it as "Up next", with Cancel.
+- **Push any kind of content.** Photos, galleries, menus, not only pages and posts, grouped by type with a tick box per group.
+- **Your site's own words.** A project can name its push-content steps and say what it pushes.
+- **Runners on demand.** Single-use runners start only when a job is waiting, with the project's SSH settings.
+- **Every deploy in History**, including ones made outside the dashboard.
+- **A calmer Overview.** Fewer banners; heads-ups that need no answer fold away.
 - **A new look: charcoal and gold.** In light and dark. Warnings are rust, so they never look like the gold brand.
-- **Runners that start when you press.** A machine that must not sit polling GitHub (such as a signing Mac) starts its runner only when someone presses its stage.
 - **A card for every stage you press.** Projects with more than three stages get a card and an update button for each one in between.
-- **Security updates.** sharp and Next.js's own postcss are on fixed versions; no open Dependabot alerts.
 
 All changes are in the [changelog](CHANGELOG.md).
 

@@ -82,7 +82,7 @@ export function contentBlock(button: ContentButton, s: ContentState): { text: st
 }
 
 /** The one-line description of what Preview does. */
-export const PREVIEW_HELP = "Exports staging's content (pages and posts, or the rows the site's scripts define) and does a dry run of the import on live. It changes nothing on live.";
+export const PREVIEW_HELP = "Exports staging's content (the rows the site's scripts define) and does a dry run of the import on live. It changes nothing on live.";
 
 type LineRun = Pick<ActiveRun, "id" | "repo" | "kind" | "startedAt" | "by" | "url" | "runId" | "waitingForRunner" | "state">;
 
@@ -111,6 +111,11 @@ export function whyCannotQueue(runs: LineRun[], repo: string, now = Date.now()):
 /** Headline of a run that waits in line, for the run window and the page. */
 export function queuedTitle(waiting: Pick<ActiveRun, "kind">, active: Pick<ActiveRun, "kind">): string {
   return `Queued: ${KIND_LABEL[waiting.kind].toLowerCase()} waits for ${KIND_LABEL[active.kind].toLowerCase()}`;
+}
+
+/** A run's name without its article, for "Up next: content preview". */
+export function nextLabel(kind: ActiveRun["kind"]): string {
+  return KIND_LABEL[kind].replace(/^(an?|the) /i, "").replace(/^./, (c) => c.toLowerCase());
 }
 
 /** Said while a run is going and nothing waits yet: pressing is fine. */

@@ -7,7 +7,8 @@ import { Button, Card } from "./ui";
 import { LocalTime } from "./LocalTime";
 import { useRuns } from "./runs/RunsProvider";
 import { cardDetail, cardHeadline, cardNext, type CardFacts } from "@/lib/contentCard";
-import { describeBlockingRun, queuedTitle, whyCannotQueue } from "@/lib/runBlock";
+import { whyCannotQueue } from "@/lib/runBlock";
+import { QueueNote } from "./runs/QueueNote";
 
 /**
  * Overview card for pushing content (pages and posts, photos, any rows the site defines). One primary button: it opens the review page when a good preview
@@ -16,8 +17,7 @@ import { describeBlockingRun, queuedTitle, whyCannotQueue } from "@/lib/runBlock
  */
 export function ContentCard({ repo, stageId, reviewHref, facts, canRun, blockedNote }: { repo: string; stageId: string; reviewHref: string; facts: CardFacts; canRun: boolean; blockedNote: string | null }) {
   const router = useRouter();
-  const { runs, start, lineFor, refresh } = useRuns();
-  const { active, waiting } = lineFor(repo);
+  const { runs, start, refresh } = useRuns();
   const previews = runs.filter((r) => r.repo === repo && r.kind === "content-preview");
   const goingPreview = previews.find((r) => r.state === "running") ?? null;
   const [waitFor, setWaitFor] = useState<{ id: string | null; since: number } | null>(null);
@@ -56,9 +56,6 @@ export function ContentCard({ repo, stageId, reviewHref, facts, canRun, blockedN
   };
 
   const f: CardFacts = { ...facts, state: goingPreview ? "running" : facts.state };
-  const busyLine = active && !goingPreview
-    ? `${describeBlockingRun(active).text} ${waiting ? `${queuedTitle(waiting, active)}.` : "A preview you start now waits in line."}`
-    : null;
   const label = waitFor ? "Preparing the review…" : "Review and push content";
 
   return (
@@ -77,7 +74,7 @@ export function ContentCard({ repo, stageId, reviewHref, facts, canRun, blockedN
       {facts.state === "ready" ? <p className="text-[15px] text-muted">{cardNext(facts)}</p> : null}
       {!canRun && blockedNote ? <p role="status" className="text-[15px] text-muted"><span className="font-medium text-ink">The button is off.</span> {blockedNote}</p> : null}
       {waitFor ? <p role="status" className="text-[15px] text-muted"><span className="font-medium text-ink">Working.</span> The review page opens by itself when the preview has finished. You can keep using the dashboard; the run window shows progress.</p> : null}
-      {busyLine ? <p role="status" className="text-[15px] text-muted">{busyLine}</p> : null}
+      {!goingPreview ? <QueueNote repo={repo} className="" /> : null}
       {note ? <p role="status" className="rounded-xl bg-amber-soft px-4 py-3 text-[15px] font-medium">{note}</p> : null}
     </Card>
   );
