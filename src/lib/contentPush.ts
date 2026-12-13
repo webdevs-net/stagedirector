@@ -50,9 +50,12 @@ export const PREVIEW_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const EXPORT = /STAGEDIRECTOR_CONTENT_EXPORT=(\S+)\s*$/;
 const SHA = /STAGEDIRECTOR_CONTENT_SHA=([0-9a-f]{64})\s*$/;
 const ITEM = /STAGEDIRECTOR_CONTENT_ITEM=([a-z-]+)\t([^\t]*)\t([^\t]*)\t?([^\t]*)\t?(.*)$/;
-// The value is a time or plain words (the workflow keeps only these characters, 80 at most). Anything else is the
-// workflow's own script text echoed into the log (grep patterns, quotes, $): not a report from the command.
-const EMPTY = /STAGEDIRECTOR_CONTENT_EMPTY=([A-Za-z0-9 :.+_/-]{0,80})\s*$/;
+// Only a line that starts with the marker (after an optional log timestamp) is the command's report, as in the
+// workflow's own `grep '^STAGEDIRECTOR_CONTENT_EMPTY='`. GitHub's log also echoes the workflow's script, where the
+// marker sits mid-line (a grep pattern, a comment): that is never the note.
+const EMPTY = /^\s*(?:\d{4}-\d\d-\d\dT[\d:.]+Z\s+)?STAGEDIRECTOR_CONTENT_EMPTY=(.*)$/;
+/** The note as the workflow keeps it: only these characters, 80 at most (so the card and the gate agree). */
+const emptyNote = (v: string) => v.replace(/[^A-Za-z0-9 :.+_/-]/g, "").slice(0, 80).trim();
 /**
  * The old name `type-clash` meant "the same id is a different kind of content on live" (e.g. a form entry or an
  * attachment). Writing such a row would overwrite what live has under that id, so until a command prints the new
@@ -75,7 +78,7 @@ export function parseContentPreview(lines: string[]): ContentPreview {
     m = SHA.exec(l);
     if (m) { sha = m[1]; continue; }
     m = EMPTY.exec(l);
-    if (m) { empty = m[1].trim() || "the last push"; continue; }
+    if (m) { empty = emptyNote(m[1]) || "the last push"; continue; }
     m = ITEM.exec(l);
     const kind = m ? ALIAS[m[1]] ?? m[1] : "";
     if (m && (CONTENT_KINDS as readonly string[]).includes(kind)) {

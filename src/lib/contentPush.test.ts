@@ -91,6 +91,10 @@ describe("row kinds", () => {
     const echoed = `EMPTY="$( { grep -oE '^STAGEDIRECTOR_CONTENT_EMPTY=.*$' "$LOG" || true; } | tail -1 | cut -d= -f2- | tr -d '\\r' | cut -c1-80)"`;
     expect(parseContentPreview([echoed]).empty).toBeNull();
     expect(parseContentPreview([echoed, "2026-12-10T18:00:00Z STAGEDIRECTOR_CONTENT_EMPTY=2026-12-02T20:07:00Z"]).empty).toBe("2026-12-02T20:07:00Z");
+    expect(parseContentPreview(["  # STAGEDIRECTOR_CONTENT_EMPTY=<since> and no export. That is a good preview"]).empty).toBeNull();
+    // Any text is allowed: kept the way the workflow keeps it (other characters dropped, 80 at most), never dropped whole.
+    expect(parseContentPreview(["STAGEDIRECTOR_CONTENT_EMPTY=the push of Dec 2, 2026"]).empty).toBe("the push of Dec 2 2026");
+    expect(parseContentPreview([`STAGEDIRECTOR_CONTENT_EMPTY=${"x".repeat(100)}`]).empty).toBe("x".repeat(80));
   });
 });
 
