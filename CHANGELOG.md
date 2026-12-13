@@ -10,6 +10,8 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- Review screenshots use headless Chrome instead of Playwright. The step after a deploy now takes its pictures with whatever Chrome or Chromium the runner already has (Google Chrome on GitHub's machines and on a Mac, the built-in Chromium in the Stage Director runner image), one command per picture, with no npm install and no Python. The gate works out the page list with jq (`shots_json`), so the deploy runner no longer needs python3-yaml for it either. Pages are shown with reduced motion, so a slideshow does not move on halfway through loading a photo. On runners without Playwright (Photosurgeon's Mac) the review page had no pictures; now it does. Nothing for projects to do.
+
 ## 0.7.2 - 2026-12-12
 
 Runs that start sooner and say what they are waiting for, and a page that is up to date the moment a run ends. Highlights: a pin shows in the run window and the page shows it at once; a run held behind another says so; on-demand runners start sooner (local action cache, runners asked for first, faster checkout on kept work folders); "On this computer" folds away unless it needs a look. Nothing for projects to do.
