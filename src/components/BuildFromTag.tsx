@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Icon } from "./ui";
 import { useRuns } from "./runs/RunsProvider";
+import { QueueNote, useQueue } from "./runs/QueueNote";
 
 /**
  * App projects: build the first stage (the beta) from a chosen release tag, not from the branch head.
@@ -17,11 +18,11 @@ export function BuildFromTag({ repo, stageId, stageName, tags, current }: {
   /** Commit already on the stage, so it is marked. */
   current: string | null;
 }) {
-  const { start, runFor } = useRuns();
+  const { start } = useRuns();
   const [pick, setPick] = useState(tags.find((t) => t.commit !== current)?.commit ?? tags[0]?.commit ?? "");
   const [err, setErr] = useState<string | null>(null);
   const [pending, startT] = useTransition();
-  const busy = !!runFor(repo);
+  const full = !!useQueue(repo).refusal;
   if (!tags.length) {
     return (
       <p className="rounded-xl bg-chip p-5 text-center text-soft">
@@ -44,12 +45,13 @@ export function BuildFromTag({ repo, stageId, stageName, tags, current }: {
       </label>
       <button
         type="button"
-        disabled={pending || busy || !chosen}
+        disabled={pending || full || !chosen}
         onClick={() => startT(async () => { setErr(null); const e = await start(repo, stageId, "update", pick); if (e) setErr(e); })}
         className="inline-flex min-h-[60px] w-full items-center justify-center gap-2 rounded-xl bg-blue px-5 text-[21px] font-semibold text-white disabled:opacity-60"
       >
-        {pending ? "Starting…" : busy ? "Busy — one run at a time" : <><Icon name="refresh" size={24} /> Build the {stageName.toLowerCase()} from {chosen?.tag}</>}
+        {pending ? "Starting…" : <><Icon name="refresh" size={24} /> Build the {stageName.toLowerCase()} from {chosen?.tag}</>}
       </button>
+      <QueueNote repo={repo} />
       {err && <p role="alert" className="font-medium text-red-fg">{err}</p>}
     </div>
   );

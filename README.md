@@ -27,6 +27,15 @@ Safety on rails, so your team can go fast.
 
 ---
 
+## New in 0.7
+
+- **Keep working while something runs.** No more "Busy" cover over the page. Press any button while a run is going and yours starts right after it; the run window shows it as "Up next", with Cancel.
+- **Push any kind of content.** Photos, galleries, menus, not only pages and posts, grouped by type with a tick box per group.
+- **Your site's own words.** A project can name its push-content steps and say what it pushes.
+- **Runners on demand.** Single-use runners start only when a job is waiting, with the project's SSH settings.
+- **Every deploy in History**, including ones made outside the dashboard.
+- **A calmer Overview.** Fewer banners; heads-ups that need no answer fold away.
+
 ## New in 0.6
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-content-dark.png"><img src="docs/screenshots/overview-content.png" alt="The Content card on a project Overview: 5 pages and posts changed on staging, not on live, with one Review and push content button" width="900"></picture>

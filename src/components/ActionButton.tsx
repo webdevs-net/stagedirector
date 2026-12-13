@@ -5,6 +5,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { approveForLive } from "@/app/actions";
 import type { RunKind } from "@/lib/data";
 import { useRuns } from "./runs/RunsProvider";
+import { QueueNote, useQueue } from "./runs/QueueNote";
 
 type Props = {
   repo: string;
@@ -17,9 +18,11 @@ export function ActionButton(props: Props) {
   const { repo, next, className = "", children } = props;
   const router = useRouter();
   const { start, stop, runFor } = useRuns();
+  const line = useQueue(repo);
   const [pending, startT] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  const busy = props.act === "run" && !!runFor(repo);
+  // A run going does not turn the button off: the press waits in line. Only a full line does (GitHub would replace the waiting run).
+  const full = props.act === "run" && !!line.refusal;
 
   const run = async () => {
     setErr(null);
@@ -40,9 +43,10 @@ export function ActionButton(props: Props) {
   };
   return (
     <>
-      <button type="button" disabled={pending || busy} aria-busy={pending} onClick={() => startT(run)} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 font-semibold disabled:opacity-60 ${className}`}>
-        {pending ? "Starting…" : busy ? "Busy — one run at a time" : children}
+      <button type="button" disabled={pending || full} aria-busy={pending} onClick={() => startT(run)} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 font-semibold disabled:opacity-60 ${className}`}>
+        {pending ? "Starting…" : children}
       </button>
+      {props.act === "run" && <QueueNote repo={repo} />}
       {err && <p role="alert" className="font-medium text-red-fg">{err}</p>}
     </>
   );
