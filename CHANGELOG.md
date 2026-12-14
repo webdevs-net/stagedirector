@@ -10,6 +10,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- README: "New in 0.7.3" (rows by title in "What differs now", review screenshots with headless Chrome).
 - Runner watchdog (`engine/runner/watchdog.sh`): reads the container's start time with `python3` instead of `date -d`, which macOS does not have. On a Mac it fell back to 0, so a runner that had only just started could be restarted before it finished registering; a time it cannot read now counts as "just started". Same fix the owner's installed copy has had since 2026-12-08.
 
 ## 0.7.3 - 2026-12-13

@@ -27,6 +27,11 @@ Safety on rails, so your team can go fast.
 
 ---
 
+## New in 0.7.3
+
+- **Rows by name.** "What differs now" lists the changed rows by title, such as "Newest Gallery", not by id number.
+- **Screenshots with the browser you have.** The review pictures taken after a deploy use whatever Chrome or Chromium the runner has, Macs included, with no Playwright to install.
+
 ## New in 0.7.2
 
 - **Up to date the moment a run ends.** A pin shows in the run window, and the page shows the result as soon as any run finishes.
