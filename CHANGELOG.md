@@ -10,6 +10,8 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- Runner watchdog (`engine/runner/watchdog.sh`): reads the container's start time with `python3` instead of `date -d`, which macOS does not have. On a Mac it fell back to 0, so a runner that had only just started could be restarted before it finished registering; a time it cannot read now counts as "just started". Same fix the owner's installed copy has had since 2026-12-08.
+
 ## 0.7.2 - 2026-12-12
 
 Runs that start sooner and say what they are waiting for, and a page that is up to date the moment a run ends. Highlights: a pin shows in the run window and the page shows it at once; a run held behind another says so; on-demand runners start sooner (local action cache, runners asked for first, faster checkout on kept work folders); "On this computer" folds away unless it needs a look. Nothing for projects to do.

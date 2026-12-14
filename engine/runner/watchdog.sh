@@ -47,7 +47,11 @@ if [ -z "$problem" ] && [ -n "${SD_GH_TOKEN:-}" ] && [ -n "${SD_REPO:-}" ] && [ 
     | python3 -c 'import json,sys; n=sys.argv[1]; r=[x for x in json.load(sys.stdin)["runners"] if x["name"]==n]; print(r[0]["status"] if r else "absent")' "$SD_RUNNER_NAME" 2>/dev/null || echo "unknown")
   # Give a fresh start time to register before judging it.
   if [ "$gh_status" = "offline" ] || [ "$gh_status" = "absent" ]; then
-    started=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$CONTAINER")" +%s 2>/dev/null || echo 0)
+    # macOS `date` has no -d; parse the RFC3339 start time with python3 instead. Falling back
+    # to 0 (as the original did) would make `now - started > 180` always true, so a runner that
+    # had only just started could be restarted before it finished registering.
+    started=$(docker inspect -f '{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null \
+      | python3 -c 'import sys,datetime;t=sys.stdin.read().strip()[:19];print(int(datetime.datetime.strptime(t,"%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp()))' 2>/dev/null || echo "$now")
     [ $((now - started)) -gt 180 ] && problem="GitHub lists runner $SD_RUNNER_NAME as $gh_status"
   fi
 fi
