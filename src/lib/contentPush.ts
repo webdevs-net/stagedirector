@@ -186,6 +186,13 @@ export function previewState(f: PreviewFacts, now = Date.now()): PreviewState {
   return p.empty ? "empty" : "ready";
 }
 
+/** Id -> title of every titled row of a preview: names for "What differs now" when its script prints none. */
+export function knownTitles(items: ContentItem[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const i of items) if (i.id && i.title && !Object.hasOwn(out, i.id)) out[i.id] = i.title;
+  return out;
+}
+
 /** Rows a person may apply, by group. */
 export function changeCount(items: ContentItem[]): number {
   return items.filter((i) => SELECTABLE_KINDS.includes(i.kind)).length;

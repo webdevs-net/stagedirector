@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseContentPreview, previewProblem } from "./contentPush";
+import { knownTitles, parseContentPreview, previewProblem } from "./contentPush";
 
 describe("parseContentPreview", () => {
   it("reads the export, its sha and the rows", () => {
@@ -191,5 +191,15 @@ describe("any row type (Photosurgeon: photos, galleries, menus, image files)", (
     expect(typeHeading("attachment")).toBe("Photos");
     expect(typeHeading("gallery")).toBe("Galleries");
     expect(typeHeading("image-files")).toBe("image-files");
+  });
+});
+
+describe("knownTitles", () => {
+  it("maps ids to the preview's titles, first one wins, untitled rows left out", () => {
+    expect(knownTitles([
+      { kind: "update", id: "12993", type: "gallery", title: "Newest Gallery" },
+      { kind: "only-here", id: "12993", type: "gallery", title: "Other" },
+      { kind: "create", id: "13057", type: "attachment", title: "" },
+    ])).toEqual({ "12993": "Newest Gallery" });
   });
 });

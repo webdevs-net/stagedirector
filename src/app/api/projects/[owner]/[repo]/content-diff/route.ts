@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { getProject } from "@/lib/data";
+import { getContentPreview, getProject } from "@/lib/data";
+import { knownTitles } from "@/lib/contentPush";
+import { withKnownTitles } from "@/lib/local/contentDiffParse";
 import { readContentDiff, warmContentDiff } from "@/lib/local/contentDiff";
 import { warmRunners } from "@/lib/github/ondemandWant";
 
@@ -15,7 +17,15 @@ async function view(owner: string, repo: string, warm: boolean) {
     await warmContentDiff(project.repo, project.config);
     await warmRunners(project.repo, project.config);
   }
-  return NextResponse.json(await readContentDiff(project.repo, project.config), { headers: { "Cache-Control": "no-store" } });
+  const v = await readContentDiff(project.repo, project.config);
+  // Rows the compare left untitled take the latest preview's title (from the page cache: no extra GitHub call).
+  // Only the changed rows' titles go to the page.
+  if (v.diff && project.config.tools?.pushContent && Object.keys(v.diff.rows).some((id) => !v.diff!.titles[id])) {
+    const live = project.config.stages.at(-1);
+    const found = live ? await getContentPreview(project.repo, live.id).catch(() => null) : null;
+    if (found) v.diff = withKnownTitles(v.diff, knownTitles(found.preview.items));
+  }
+  return NextResponse.json(v, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function GET(_req: Request, ctx: { params: Promise<{ owner: string; repo: string }> }) {

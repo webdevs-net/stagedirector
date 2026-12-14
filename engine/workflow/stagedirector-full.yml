@@ -89,6 +89,7 @@ jobs:
       stage: ${{ steps.gate.outputs.stage }}
       stage_json: ${{ steps.gate.outputs.stage_json }}
       tools_json: ${{ steps.gate.outputs.tools_json }}
+      shots_json: ${{ steps.gate.outputs.shots_json }}
       no_downtime: ${{ steps.gate.outputs.no_downtime }}
       host: ${{ steps.gate.outputs.host }}
       timeout_minutes: ${{ steps.gate.outputs.timeout_minutes }}
@@ -362,6 +363,12 @@ jobs:
           out stage "$STAGE"
           out stage_json "$S"
           out tools_json "$(jq -c '.tools // {}' "$CFG")"
+          out shots_json "$(jq -c --arg s "$STAGE" '(.stages // []) as $st
+            | ([$st[] | select(.id == $s)][0] // {}) as $this | ($st[-1] // {}) as $last
+            | ([($this.smokeTest // [])[]] + [(.checks // [])[] | select(((.stages // []) | length) == 0 or ((.stages // []) | index($s)) != null) | (.pages // [])[]]) as $p
+            | {pages: ($p | reduce .[] as $x ([]; if index([$x]) != null then . else . + [$x] end) | if length == 0 then ["/"] else .[:8] end),
+               targets: ([if $this.url then {stage: $this.id, url: $this.url, auth: true} else empty end]
+                       + [if $last.url and $last.id != $this.id then {stage: $last.id, url: $last.url, auth: false} else empty end])}' "$CFG")" # pages and sites for the review screenshots
           out no_downtime "$(jq -r 'if .noDowntime == true then 1 else 0 end' "$CFG")"
           # host: none = the commands reach no host (e.g. they publish a GitHub Release): no SSH key, no tailnet.
           HOST="$(jq -r '.host // "ssh"' "$CFG")"
@@ -898,86 +905,64 @@ jobs:
 
       - name: Take screenshots for review (optional)
         # After a deploy that passed: pictures of this stage's pages and, when this is not the last
-        # stage, the same pages on the last stage (live) as it is now. Pages = smokeTest + checks pages.
-        # Saved as the run artifact stagedirector-screens-<stage>; the dashboard's review page shows
-        # them. Needs Playwright + Chromium on the runner (GitHub-hosted: installed here; the Stage
-        # Director runner image: built in). Never fails the run.
+        # stage, the same pages on the last stage (live) as it is now. Pages = smokeTest + checks pages
+        # (worked out by the gate: shots_json). Saved as the run artifact stagedirector-screens-<stage>;
+        # the dashboard's review page shows them. Uses headless Chrome or Chromium, whichever the runner
+        # has (GitHub-hosted: Google Chrome; the Stage Director runner image: its built-in Chromium;
+        # a Mac: Google Chrome.app). No browser: skipped with a notice. Never fails the run.
         if: steps.fresh.outputs.go == 'true' && (success() && needs.gate.outputs.action == 'deploy')
         continue-on-error: true
         timeout-minutes: 6
         env:
           BASIC_AUTH: ${{ secrets.STAGEDIRECTOR_BASIC_AUTH }}
           SHOTS: ${{ github.workspace }}/.sd-screens
+          SHOTS_JSON: ${{ needs.gate.outputs.shots_json }}
         run: |
           set -euo pipefail
-          python3 - "$STAGE" > "$RUNNER_TEMP/sd-shot-targets.json" <<'EOF'
-          import json, sys, yaml
-          cfg = yaml.safe_load(open("stagedirector.yml"))
-          stages = cfg.get("stages", [])
-          this = next((s for s in stages if s.get("id") == sys.argv[1]), {})
-          last = stages[-1] if stages else {}
-          pages = list(this.get("smokeTest") or [])
-          for c in cfg.get("checks") or []:
-              if not c.get("stages") or sys.argv[1] in c["stages"]:
-                  pages += c.get("pages") or []
-          pages = list(dict.fromkeys(pages or ["/"]))[:8]
-          out = []
-          if this.get("url"):
-              out.append({"stage": this["id"], "url": this["url"], "auth": True})
-          if last.get("url") and last.get("id") != this.get("id"):
-              out.append({"stage": last["id"], "url": last["url"], "auth": False})
-          print(json.dumps({"pages": pages, "targets": out}))
-          EOF
-          [ "$(jq '.targets | length' "$RUNNER_TEMP/sd-shot-targets.json")" -gt 0 ] || { echo "No stage urls; no screenshots."; exit 0; }
-          if ! node -e 'require("playwright")' 2>/dev/null && ! NODE_PATH="$(npm root -g)" node -e 'require("playwright")' 2>/dev/null; then
-            if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
-              npm install -g --silent playwright@1.49.1 && npx -y playwright@1.49.1 install --with-deps chromium >/dev/null
-            else
-              echo "::notice::No Playwright on this runner; screenshots skipped (rebuild the Stage Director runner image)."; exit 0
-            fi
+          [ -n "${SHOTS_JSON:-}" ] || SHOTS_JSON='{}'
+          [ "$(jq '.targets | length' <<<"$SHOTS_JSON")" -gt 0 ] || { echo "No stage urls; no screenshots."; exit 0; }
+          CHROME=""
+          for c in "${STAGEDIRECTOR_CHROME:-}" google-chrome google-chrome-stable chromium chromium-browser \
+                   /opt/ms-playwright/chromium-*/chrome-linux/chrome "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux/chrome \
+                   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
+            if [ -n "$c" ] && command -v "$c" >/dev/null 2>&1; then CHROME="$(command -v "$c")"; break; fi
+          done
+          [ -n "$CHROME" ] || { echo "::notice::No Chrome or Chromium on this runner; screenshots skipped."; exit 0; }
+          SANDBOX=""; [ "$(uname)" != Linux ] || SANDBOX=--no-sandbox # containers block Chrome's sandbox; Playwright did the same
+          CRED=""
+          if [ -n "${BASIC_AUTH:-}" ]; then
+            CRED="$(jq -rn --arg a "$BASIC_AUTH" '($a | split(":")) as $x | ($x[0] | @uri) + ":" + ($x[1:] | join(":") | @uri)')"
+            echo "::add-mask::$CRED"
           fi
           mkdir -p "$SHOTS"
-          NODE_PATH="$(npm root -g)" node - "$RUNNER_TEMP/sd-shot-targets.json" <<'EOF'
-          const { chromium } = require("playwright");
-          const fs = require("fs");
-          const { pages, targets } = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-          const dir = process.env.SHOTS;
-          const [user, ...rest] = (process.env.BASIC_AUTH || "").split(":");
-          const sizes = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
-          const slug = (p) => (p.replace(/^\/|\/$/g, "").replace(/[^A-Za-z0-9]+/g, "-") || "home").slice(0, 60);
-          (async () => {
-            const browser = await chromium.launch();
-            const shots = [];
-            for (const t of targets) {
-              for (const [size, viewport] of Object.entries(sizes)) {
-                const ctx = await browser.newContext({
-                  viewport, deviceScaleFactor: 1,
-                  httpCredentials: t.auth && user ? { username: user, password: rest.join(":") } : undefined,
-                });
-                const page = await ctx.newPage();
-                for (const p of pages) {
-                  const file = `${t.stage}--${slug(p)}--${size}.jpg`;
-                  let status = 0;
-                  try {
-                    const res = await page.goto(new URL(p, t.url).toString(), { waitUntil: "networkidle", timeout: 30000 });
-                    status = res ? res.status() : 0;
-                    await page.screenshot({ path: `${dir}/${file}`, type: "jpeg", quality: 70 });
-                    shots.push({ stage: t.stage, path: p, size, file, status });
-                  } catch (e) {
-                    shots.push({ stage: t.stage, path: p, size, file: null, status, error: String(e.message || e).slice(0, 200) });
-                  }
-                }
-                await ctx.close();
-              }
-            }
-            await browser.close();
-            fs.writeFileSync(`${dir}/manifest.json`, JSON.stringify({
-              version: 1, stage: process.env.STAGE, commit: process.env.COMMIT,
-              takenAt: new Date().toISOString(), shots,
-            }, null, 1));
-            console.log(`Took ${shots.filter((s) => s.file).length} screenshots.`);
-          })().catch((e) => { console.error(e); process.exit(1); });
-          EOF
+          PROFILE="$(mktemp -d)"; trap 'rm -rf "$PROFILE"' EXIT
+          slug() { local s="${1#/}"; s="${s%/}"; s="$(printf '%s' "$s" | sed -E 's/[^A-Za-z0-9]+/-/g')"; s="${s:-home}"; printf '%s' "${s:0:60}"; }
+          : > "$RUNNER_TEMP/sd-shots.jsonl"
+          while IFS=$'\t' read -r tstage turl tauth; do
+            base="${turl%/}"
+            while IFS= read -r p; do
+              url="$base$p"; shot="$url"
+              code="$(curl -s -o /dev/null -m 30 -w '%{http_code}' -A 'StageDirector/1' "$url" || true)"
+              if [ "$tauth" = true ] && [ -n "$CRED" ]; then
+                shot="${url%%://*}://$CRED@${url#*://}"
+                code="$(printf 'user = "%s"\n' "$BASIC_AUTH" | curl -s -o /dev/null -m 30 -w '%{http_code}' -A 'StageDirector/1' -K - "$url" || true)"
+              fi
+              for size in desktop:1280,800 phone:390,844; do
+                file="$tstage--$(slug "$p")--${size%%:*}.jpg"; err=""
+                rm -f "$SHOTS/$file"
+                "$CHROME" --headless $SANDBOX --hide-scrollbars --no-first-run --no-default-browser-check \
+                  --user-data-dir="$PROFILE" --force-prefers-reduced-motion --window-size="${size#*:}" --virtual-time-budget=10000 --timeout=30000 \
+                  --screenshot="$SHOTS/$file" "$shot" >/dev/null 2>&1 || err="Chrome exited with an error"
+                [ -s "$SHOTS/$file" ] || { err="${err:-no picture taken}"; file=""; }
+                jq -cn --arg stage "$tstage" --arg path "$p" --arg size "${size%%:*}" --arg file "$file" --argjson status "$((10#${code:-0}))" --arg error "$err" \
+                  '{stage: $stage, path: $path, size: $size, file: (if $file == "" then null else $file end), status: $status}
+                   + (if $error == "" then {} else {error: $error} end)' >> "$RUNNER_TEMP/sd-shots.jsonl"
+              done
+            done < <(jq -r '.pages[]' <<<"$SHOTS_JSON")
+          done < <(jq -r '.targets[] | [.stage, .url, (.auth | tostring)] | @tsv' <<<"$SHOTS_JSON")
+          jq -s --arg stage "$STAGE" --arg commit "$COMMIT" --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+            '{version: 1, stage: $stage, commit: $commit, takenAt: $at, shots: .}' "$RUNNER_TEMP/sd-shots.jsonl" > "$SHOTS/manifest.json"
+          echo "Took $(jq '[.shots[] | select(.file)] | length' "$SHOTS/manifest.json") screenshots with $("$CHROME" --version 2>/dev/null || echo "$CHROME")."
 
       - name: Save screenshots
         if: steps.fresh.outputs.go == 'true' && (success() && needs.gate.outputs.action == 'deploy' && hashFiles('.sd-screens/manifest.json') != '')
