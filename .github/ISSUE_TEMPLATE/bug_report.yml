@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in Stage Director doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the project page
+        2. Press "Put live"
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Stage Director version
+      placeholder: "0.7.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - Dashboard (web page)
+        - Workflow (GitHub Actions run)
+        - Runner (self-hosted)
+        - Setup or docs
+        - Not sure
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove tokens, secrets and private hostnames first.
