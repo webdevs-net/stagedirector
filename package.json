@@ -2,6 +2,7 @@
   "name": "stagedirector",
   "version": "0.7.3",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "next dev -p 53100",
     "dev:live": "scripts/dev-live.sh",
