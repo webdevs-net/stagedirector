@@ -316,3 +316,7 @@ Open http://localhost:53100. Without GitHub credentials it runs on **sample data
 To refresh the screenshots, start the demo on port 53110 and run `node scripts/screenshots.mjs`.
 
 **Ready for real projects?** See **[Setup and internals](docs/SETUP.md)**: how it works, adding a project, running it on a server, tests, and the GitHub rate-limit budget.
+
+## License
+
+[MIT](LICENSE). Free to use, change and share.
