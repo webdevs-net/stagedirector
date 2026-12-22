@@ -41,11 +41,12 @@ Three corrections worth having:
 1. **The packs are a run-time input, mounted from the host.** They are not in the repo,
    not in the image (`holmes-gpt/.dockerignore` excludes them), and the app reads
    `$PACKS_DIR/<teacher>/passages.jsonl` from disk on first use. This was settled by
-   [PR #43](https://github.com/afterword-ai/Ernest-Holmes-AI/pull/43) on
-   `claude/packs-out-of-git`, open and mergeable at the time of writing; before it, they
+   [PR #46](https://github.com/afterword-ai/Ernest-Holmes-AI/pull/46) on
+   `claude/packs-out-of-git`, open and mergeable at the time of writing. (It opened as
+   #43, which was closed when the branch was rebased; same work.) Before it, the indexes
    were bundled into the build and a deploy would have needed them before
-   `docker build`. The staging compose file follows production: `PACKS_DIR=/app/packs`
-   and `./packs:/app/packs:ro`. See "[The packs](#the-packs)".
+   `docker build`. The staging compose file sets `PACKS_DIR=/app/packs` as production
+   does, and mounts live's directory read-only. See "[The packs](#the-packs)".
 2. **kamatera1 already has a self-hosted runner**, labelled
    `[self-hosted, kamatera1, holmes-gpt]`, and the existing `docker-build-push.yml`
    already deploys live from it with `docker compose … up -d` plus a health poll. The
@@ -130,7 +131,11 @@ what that costs and how to undo it). The practical effect on this stage is simpl
 - **Every deploy records the sha256 of each index**, in the run log, in the state file
   that `status --json` reads, and as `packs.sha256` in the backup — so a citation traces
   to an exact build of an exact text, and so staging's own log says which corpus live
-  was serving when that deploy ran. `PACKS.md` asks for this.
+  was serving when that deploy ran. `PACKS.md` asks for this. Note what the record can
+  and cannot do here: on staging it is a **witness**, not a gate. Only the stage that
+  writes packs can refuse a corpus for failing a checksum, and that is live. Staging's
+  record confirms what live already decided, which is still worth having — it is how you
+  tell, later, which corpus an answer you read on staging was quoting.
 - **The backup holds no copy of the corpus**, because this stage cannot change it and a
   rollback therefore has nothing to put back.
 
@@ -345,6 +350,9 @@ A separate, deliberate change, and the owner's to make:
 - Environment `stagedirector-live` with required reviewers, and the pack secrets:
   a live deploy is the run that should be allowed to change the corpus, so
   `AFTERWORD_PACKS_TOKEN`, `packs.lock.json` and the sha256 check belong on that stage.
+  The check in particular only has teeth there: refusing an index for failing a checksum
+  is something only the stage that writes indexes can do. Everywhere else the sha256 is
+  a record of what live already decided.
 - Decide what happens to `docker-build-push.yml`'s deploy job, so there is one way to
   reach live and not two.
 
