@@ -14,6 +14,7 @@ GitHub records.
 | `kits/runner-broker/` | quiet pull-only deploys: timer starts an ephemeral runner only when a job is queued; runner talks to a per-stage deploy broker socket, never Docker (**not installed**) |
 | `compose/docker-compose.ephemeral.yml` | the one-job runner container used by `kits/runner-broker` |
 | `examples/example-stack/` | **Example Stack (priority)**: staging next to live on host2, test-contacts-only mail, guard, contact scrub, files to copy |
+| `examples/afterword/` | **Afterword**: a first staging stage next to live on kamatera1 for a SvelteKit app whose build needs files from a private repo; live present but pushable by nobody. Files to copy, owner steps, open decisions |
 | `patches/example-site-deploy.patch`, `.md` | Example Site `scripts/deploy.sh` changes (**not applied**) |
 
 **Local first.** Every job runs on the owner's own self-hosted runners: "Check rules" and the

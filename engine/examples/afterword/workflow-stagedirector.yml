@@ -1,0 +1,87 @@
+# Stage Director workflow for Afterword.
+# Goes to afterword-ai/Ernest-Holmes-AI as .github/workflows/stagedirector.yml.
+#
+# This is engine/workflow/stagedirector.yml with Afterword's choices made; the steps
+# themselves live in webdevs-net/stagedirector and are called, not copied, so a fix
+# there reaches Afterword without a change here. Keep the file name, the run-name and
+# the workflow_dispatch inputs: the dashboard finds runs by all three.
+#
+# It does not replace .github/workflows/docker-build-push.yml. That one still builds the
+# image and updates live, untouched, until the owner decides to move live over too.
+
+name: Stage Director
+run-name: >-
+  stagedirector
+  ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy' }}
+  ${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'auto' }}
+  ${{ github.event_name == 'workflow_dispatch' && inputs.commit || github.sha }}
+  by ${{ github.event_name == 'workflow_dispatch' && inputs.requested_by || 'auto' }}
+
+on:
+  # Left out on purpose: no stage is `trigger: auto` yet, so a push should deploy
+  # nothing. Uncomment together with `trigger: auto` on the staging stage, once staging
+  # actually exists and a push to main should reach it.
+  # push:
+  #   branches: [main]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Stage id from stagedirector.yml (e.g. staging, live)
+        required: true
+        type: string
+      commit:
+        description: Full 40-character commit SHA
+        required: true
+        type: string
+      action:
+        description: What to do
+        required: true
+        type: choice
+        default: deploy
+        options: [deploy, rollback, pin, unpin, clear-cache, snapshot, copy-live, content-preview, content-apply, preflight]
+      requested_by:
+        description: Who asked (GitHub login, or claude:<login> for an AI session acting for a person)
+        required: true
+        type: string
+      gate_runner:
+        description: Where "Check rules" runs. github = GitHub-hosted (opt-in); anything else = your own runner labelled sd-gate
+        required: false
+        type: string
+      preview_run:
+        description: content-apply only. The content-preview run whose export a code owner applies
+        required: false
+        type: string
+      content_ids:
+        description: content-apply only. Comma-separated ids of the preview rows to write (empty = every update and create)
+        required: false
+        type: string
+
+permissions:
+  contents: write # pin refs (refs/stagedirector/pins/<stage>), git fetch
+  deployments: write # GitHub Deployments + statuses
+  statuses: read # approval records
+  # read, not write: Afterword's Stage Director deploy builds the image itself on the
+  # host, so it never starts another workflow. This run's token therefore cannot start
+  # or cancel docker-build-push.yml — which is what keeps the two paths apart.
+  actions: read
+  checks: read
+
+concurrency:
+  group: stagedirector-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  stagedirector:
+    name: Stage Director
+    uses: webdevs-net/stagedirector/.github/workflows/stagedirector.yml@main
+    with:
+      stage: ${{ inputs.stage }}
+      commit: ${{ inputs.commit }}
+      action: ${{ inputs.action }}
+      requested_by: ${{ inputs.requested_by }}
+      gate_runner: ${{ inputs.gate_runner }}
+      preview_run: ${{ inputs.preview_run }}
+      content_ids: ${{ inputs.content_ids }}
+    # Hands the stagedirector-<stage> environment's secrets to the called jobs:
+    # AFTERWORD_PACKS_TOKEN for staging, and later live's own.
+    secrets: inherit

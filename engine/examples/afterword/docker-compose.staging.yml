@@ -1,0 +1,60 @@
+# Afterword staging on kamatera1, beside live. Goes to the app repo as
+# holmes-gpt/docker-compose.staging.yml.
+#
+# Written, NOT run. Everything here is deliberately named so that nothing it creates or
+# removes can collide with live's `holmes-gpt` Compose project or its external
+# `holmes-gpt-data` volume.
+#
+# The deploy job runs it with the staging server directory as the project directory, so
+# the relative paths below resolve there:
+#
+#   docker compose -p holmes-gpt-staging -f holmes-gpt/docker-compose.staging.yml \
+#     --project-directory /srv/projects/holmes-gpt-staging up -d
+#
+# /srv/projects/holmes-gpt-staging holds the server-only files, as live's directory does:
+#   .env                        ADMIN_PASSWORD=... (staging's own, not live's)
+#   secrets/anthropic_api_key   staging's own Anthropic key, one line
+name: holmes-gpt-staging
+
+services:
+  holmes-gpt:
+    # Built on the host by deploy/stagedirector.sh and pinned to the commit, so staging
+    # is never "whatever :latest happens to be". No registry round-trip, and rollback is
+    # just the previous tag.
+    image: ${AFTERWORD_IMAGE:-afterword-staging:latest}
+    container_name: holmes-gpt-staging
+    ports:
+      # Loopback only, and NOT live's 5544. Whatever fronts staging (nginx vhost,
+      # Cloudflare tunnel) proxies 127.0.0.1:5545.
+      - "127.0.0.1:5545:3000"
+    env_file: .env
+    environment:
+      - DB_DIR=/app/data
+      # So a visitor, a log line or a screenshot can never be mistaken for live.
+      - PUBLIC_STAGE=staging
+    secrets:
+      - anthropic_api_key
+    volumes:
+      - holmes-gpt-staging-data:/app/data
+    restart: unless-stopped
+    # Staging shares the machine with live: keep it from eating the box.
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+          cpus: "0.75"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  anthropic_api_key:
+    file: ./secrets/anthropic_api_key
+
+volumes:
+  # Not external, and not live's `holmes-gpt-data`: staging's database is its own and
+  # may be thrown away. Compose prefixes it with the project name, so the real volume is
+  # holmes-gpt-staging_holmes-gpt-staging-data.
+  holmes-gpt-staging-data:

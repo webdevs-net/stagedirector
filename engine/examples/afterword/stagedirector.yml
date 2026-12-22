@@ -1,0 +1,52 @@
+# Afterword on Stage Director. Goes to the root of afterword-ai/Ernest-Holmes-AI.
+#
+# Written, checked against src/lib/config/schema.ts, and NOT run. Nothing here has
+# touched kamatera1, GitHub settings or DNS.
+#
+# Shape: one SvelteKit app served from holmes-gpt/, built into a Docker image and run
+# with plain `docker compose` on kamatera1. Staging runs beside live as its own Compose
+# project. See README.md next to this file.
+version: 1
+name: Afterword
+group: Afterword
+kind: SvelteKit · Docker · kamatera1
+branch: main
+
+stages:
+  - id: local
+    name: Local
+    pushers: none
+    trigger: manual
+
+  - id: staging
+    name: Staging
+    # url and smokeTest are deliberately missing: nobody has decided where staging runs
+    # or what its hostname is (README, "The decision nobody has made yet"). Fill both in
+    # when that is settled; until then the deploy command's own health check on the host
+    # (127.0.0.1:5545) is what proves the deploy.
+    #
+    #   url: https://<staging hostname>/
+    #   smokeTest: [/]
+    pushers: developers
+    # manual until staging actually exists. Switch to `auto` (and uncomment the `push:`
+    # block in .github/workflows/stagedirector.yml) once a push to main should deploy it.
+    trigger: manual
+    deploy: deploy/stagedirector.sh deploy staging
+    rollback: deploy/stagedirector.sh rollback staging {backup}
+    status: deploy/stagedirector.sh status --json
+    runner: afterword-staging
+
+  - id: live
+    name: Live
+    url: https://ernestholmes.us/
+    # Not wired to anything. `pushers: none` makes the workflow's gate refuse every
+    # deploy, rollback and pin into this stage, whoever asks, so the live site keeps
+    # being updated the way it is today (.github/workflows/docker-build-push.yml) until
+    # the owner decides otherwise. Turning live on is a deliberate change: see README,
+    # "Turning live on later". It needs CODEOWNERS, the stagedirector-live environment
+    # and the live half of deploy/stagedirector.sh, which refuses today.
+    pushers: none
+    trigger: manual
+
+# npm ci + SvelteKit build + docker build + compose up, on the host.
+timeoutMinutes: 45
