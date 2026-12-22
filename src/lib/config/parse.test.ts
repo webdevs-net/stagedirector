@@ -83,6 +83,10 @@ describe("parseConfig", () => {
     expect(staging.pushers).toBe("developers");
     expect(staging.runner).toBe("afterword-staging");
     expect(staging.deploy).toBeTruthy();
+    // Owner, 2026-12-21: a subdomain on kamatera1. The smoke test needs the url, and
+    // the stage sits behind Basic auth, so STAGEDIRECTOR_BASIC_AUTH must be set for it.
+    expect(staging.url).toBe("https://staging.ernestholmes.us/");
+    expect(staging.smokeTest).toEqual(["/", "/api/health"]);
     // Live exists so the dashboard shows the whole path, but nothing can be pushed to
     // it: the gate refuses every deploy, rollback and pin into a `pushers: none` stage.
     const live = cfg.stages[2];

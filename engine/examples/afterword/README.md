@@ -195,35 +195,44 @@ check, or delete the job and let Stage Director own live once it is wired).
 
 ---
 
-## The decision nobody has made yet
+## Where staging runs (settled)
 
-**Where staging runs, and on what hostname.** This configuration deliberately stops
-short:
+**Owner, 2026-12-21: a subdomain on kamatera1, beside the existing vhost.**
+`staging.ernestholmes.us`, proxied to `127.0.0.1:5545` by `staging.nginx.conf` in this
+folder, while live keeps `ernestholmes.us` on `127.0.0.1:5544`. The runner, Docker and
+nginx are all already on that machine, so this adds a vhost and a DNS record and nothing
+else.
 
-- `stagedirector.yml`'s staging stage has **no `url:` and no `smokeTest:`**, so Stage
-  Director runs no HTTP smoke test against it. The deploy is still proved, by the
-  script's own health poll on `127.0.0.1:5545` on the host.
-- Nothing here creates an nginx vhost, a DNS record or a certificate.
+The hostname appears in exactly two places — `url:` in `stagedirector.yml` and
+`server_name` in `staging.nginx.conf` — so moving it later, for instance under
+`afterword.netdevs.net` when the new brand gets its home, is a two-line change plus DNS.
+Worth knowing: `staging.ernestholmes.us` sits under the *old* brand's domain. That is
+the cheap option today, because the Cloudflare zone and the certificate path already
+exist there; it is not a statement about where the product is going.
 
-The obvious candidate is a subdomain on kamatera1 beside the existing vhost — the runner,
-Docker and nginx are all already there, and it costs nothing new. It is not the only one
-(a separate small host keeps a staging mistake off the live machine entirely), and it is
-the owner's call. Two things follow from the choice and should be decided with it:
+Two things follow from the choice, and both are built in:
 
-- **Who may see staging.** It portrays named historical people with AI; a staging copy
-  with half-built packs should not be publicly readable or indexable. HTTP Basic auth is
-  the cheapest (Stage Director supports it: `STAGEDIRECTOR_BASIC_AUTH` as `user:password`
-  in the environment, so smoke tests can still sign in). Cloudflare Access is the other.
-- **Whether staging gets its own Anthropic key.** It should. A staging key with a small
-  budget is the difference between a loop in a test and a live bill.
+- **Staging is behind HTTP Basic auth**, and carries
+  `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex` plus a
+  `Disallow: /` robots.txt, set at nginx so no change in the app can undo them. Staging
+  tends to hold the newest corpus and get the least attention; it should not be readable
+  or indexable by anyone who finds the hostname. The smoke test signs in with
+  `STAGEDIRECTOR_BASIC_AUTH`, so a protected stage is still really checked.
+- **Staging gets its own Anthropic key**, with a small budget. A loop in a test is then a
+  small bill, not a live one.
 
-Once settled: fill in `url:` and `smokeTest:` on the staging stage, switch `trigger:` to
-`auto`, and uncomment the `push:` block in the workflow file.
+One consequence worth repeating, because it is easy to miss: with nginx in front,
+`ADDRESS_HEADER` and `XFF_DEPTH` must be set (they are, in `staging.env.example`), or
+every visitor reaches the app as `127.0.0.1` and the per-IP rate limiting in
+`src/lib/server/security.ts` becomes one shared bucket for the whole internet. Set
+`XFF_DEPTH=2` if the Cloudflare record is proxied rather than DNS-only.
 
-### And: one packs directory on the host, or two?
+## The decision still open
 
-Decide this at the same time, because it changes one line in
-`docker-compose.staging.yml` and what the owner has to create on kamatera1.
+### One packs directory on the host, or two?
+
+This changes one line in `docker-compose.staging.yml` and what the owner creates on
+kamatera1.
 
 **Two directories** (`/srv/projects/holmes-gpt-staging/packs` beside live's own) is what
 this configuration does. It means staging can serve a corpus live does not have yet —
@@ -251,6 +260,7 @@ particular product, and it is what the files here assume.
 | `docker-compose.staging.yml` | `Ernest-Holmes-AI` `holmes-gpt/docker-compose.staging.yml` |
 | `CODEOWNERS.example` | `Ernest-Holmes-AI` `.github/CODEOWNERS` (fill in the login) |
 | `staging.env.example` | kamatera1 `/srv/projects/holmes-gpt-staging/.env` (filled in, never committed) |
+| `staging.nginx.conf` | kamatera1 `/etc/nginx/sites-available/staging.ernestholmes.us.conf`, symlinked into `sites-enabled/` |
 
 `apply-to-app-repo.sh` copies the first five into a checkout of the app repo and stops
 without touching anything if it is not one. It does not commit and does not push.
@@ -273,13 +283,22 @@ Nothing below can be done from code, and none of it has been done.
 2. **Runner labels.** Add the label `afterword-staging` to the existing kamatera1 runner
    (or register a second one). Make sure a runner labelled `sd-gate` is online — the
    rules check needs it and it touches no host, so host1's will do.
-3. **DNS, vhost, certificate** for whatever hostname is chosen — after the decision
-   above, not before.
+3. **DNS, vhost, certificate** for `staging.ernestholmes.us`:
+   - A record (or AAAA) at Cloudflare pointing at kamatera1, **DNS-only** to begin with,
+     so certbot's HTTP-01 challenge reaches the host. Turn the proxy on afterwards if
+     you want the origin address hidden — and then set `XFF_DEPTH=2`.
+   - `htpasswd -c /etc/nginx/.htpasswd-afterword-staging <user>`, then `chown
+     root:www-data` and `chmod 640`. Put the same `user:password` into the
+     `stagedirector-staging` environment as `STAGEDIRECTOR_BASIC_AUTH`, or every smoke
+     test comes back 401 and fails the run.
+   - Install `staging.nginx.conf` as
+     `/etc/nginx/sites-available/staging.ernestholmes.us.conf`, symlink it into
+     `sites-enabled/`, `certbot --nginx -d staging.ernestholmes.us`, then `nginx -t`
+     before `systemctl reload nginx`. Keep your SSH session open while you test.
 4. **GitHub, `afterword-ai/Ernest-Holmes-AI`:** merge the pull request with the five
    files; add `.github/CODEOWNERS`; turn on branch protection on `main` as listed above;
    create the environment `stagedirector-staging` (deployment branches: default branch
-   only) with `AFTERWORD_PACKS_TOKEN`, and `STAGEDIRECTOR_BASIC_AUTH` if staging gets a
-   password.
+   only) with `AFTERWORD_PACKS_TOKEN` and `STAGEDIRECTOR_BASIC_AUTH`.
 5. **GitHub App.** Install Stage Director's GitHub App on the `afterword-ai` account and
    note its installation id.
 6. **Stage Director on ovh1**, `deploy/.env`: add `afterword-ai/Ernest-Holmes-AI` to

@@ -20,16 +20,18 @@ stages:
 
   - id: staging
     name: Staging
-    # url and smokeTest are deliberately missing: nobody has decided where staging runs
-    # or what its hostname is (README, "The decision nobody has made yet"). Fill both in
-    # when that is settled; until then the deploy command's own health check on the host
-    # (127.0.0.1:5545) is what proves the deploy.
-    #
-    #   url: https://<staging hostname>/
-    #   smokeTest: [/]
+    # Owner, 2026-12-21: staging is a subdomain on kamatera1, beside the existing
+    # ernestholmes.us vhost. The hostname below is the one the vhost and the DNS record
+    # must use; it is in one place here and one place in staging.conf.
+    url: https://staging.ernestholmes.us/
+    # Fetched by the workflow after a deploy; only 2xx passes. Staging sits behind HTTP
+    # Basic auth, so the stagedirector-staging environment needs STAGEDIRECTOR_BASIC_AUTH
+    # (user:password) or every one of these comes back 401 and fails the run.
+    smokeTest: [/, /api/health]
     pushers: developers
-    # manual until staging actually exists. Switch to `auto` (and uncomment the `push:`
-    # block in .github/workflows/stagedirector.yml) once a push to main should deploy it.
+    # Still manual: the host does not exist yet. Once a deploy has reached it and the
+    # smoke test passes, switch to `auto` and uncomment the `push:` block in
+    # .github/workflows/stagedirector.yml, and a merge to main updates staging by itself.
     trigger: manual
     deploy: deploy/stagedirector.sh deploy staging
     rollback: deploy/stagedirector.sh rollback staging {backup}
