@@ -83,5 +83,6 @@ jobs:
       preview_run: ${{ inputs.preview_run }}
       content_ids: ${{ inputs.content_ids }}
     # Hands the stagedirector-<stage> environment's secrets to the called jobs:
-    # AFTERWORD_PACKS_TOKEN for staging, and later live's own.
+    # STAGEDIRECTOR_BASIC_AUTH for staging (its smoke test signs in), and later live's
+    # own, including the pack token — staging never fetches a corpus.
     secrets: inherit

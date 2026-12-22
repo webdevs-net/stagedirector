@@ -14,7 +14,9 @@
 # /srv/projects/holmes-gpt-staging holds the server-only files, as live's directory does:
 #   .env                            ADMIN_PASSWORD=... (staging's own, not live's)
 #   secrets/anthropic_api_key       staging's own Anthropic key, one line
-#   packs/<teacher>/passages.jsonl  the passage indexes (0644, readable by uid 1001)
+#
+# The packs are NOT here: staging shares live's, from /srv/projects/holmes-gpt/packs,
+# read-only. See the volumes section below.
 name: holmes-gpt-staging
 
 services:
@@ -39,17 +41,20 @@ services:
     volumes:
       - holmes-gpt-staging-data:/app/data
       # The teacher indexes, which are not in the image and not in git (the app repo's
-      # holmes-gpt/docs/PACKS.md). deploy/stagedirector.sh lands them in
-      # /srv/projects/holmes-gpt-staging/packs/<teacher>/passages.jsonl before starting
-      # the container; read-only, because the app never writes them.
+      # holmes-gpt/docs/PACKS.md).
       #
-      # This is staging's OWN packs directory, not live's. That is deliberate and is the
-      # more useful of the two arrangements: staging can serve a corpus live does not
-      # have yet, which is how a new teacher gets reviewed before going live. The cost
-      # is two directories and two sha256 records. To share live's instead, change this
-      # one line to an absolute path — but then a corpus cannot be reviewed on staging
-      # before live serves it, and a bad index on staging is a bad index on live.
-      - ./packs:/app/packs:ro
+      # Owner, 2026-12-21: staging SHARES LIVE'S corpus. This is live's own directory,
+      # mounted read-only, so staging quotes exactly what live quotes and a staging
+      # deploy can never change what the live site serves. deploy/stagedirector.sh only
+      # reads it — there is no fetch, no install and no rollback of packs on this stage.
+      #
+      # Absolute on purpose: a relative ./packs would resolve against staging's own
+      # project directory and quietly give staging a second, empty corpus.
+      #
+      # The trade-off that came with the choice: a new or rebuilt index cannot be read
+      # on staging before live serves it. To change that, give staging its own
+      # directory (./packs) and put the fetch back in deploy/stagedirector.sh.
+      - /srv/projects/holmes-gpt/packs:/app/packs:ro
     restart: unless-stopped
     # Staging shares the machine with live: keep it from eating the box.
     deploy:

@@ -32,68 +32,62 @@ refuse() { printf 'STAGEDIRECTOR_REFUSED=%s\n' "${2:-rule}" >&2; printf '%s\n' "
 # and starts fine without them — a teacher with no index answers in their idiom and
 # quotes nothing, and the boot log says so (the app repo's holmes-gpt/docs/PACKS.md).
 #
-# That last part is exactly why this is not optional for a deploy. A staging site whose
-# teachers silently cannot quote looks completely fine, so "no packs" must be a refusal,
+# That last part is why packs are not optional for a deploy. A staging site whose
+# teachers silently cannot quote looks completely fine, so "no packs" is a refusal here,
 # not a quiet success.
 #
-# Two steps, kept apart on purpose:
-#   stage_packs    fetches into a scratch directory. Everything that can fail belongs
-#                  here, because nothing on the host has changed yet, so failing is a
-#                  clean exit 2.
-#   install_packs  moves the scratch directory into place, after the backup. Short, and
-#                  the only part that writes to the mounted directory.
+# Owner, 2026-12-21: STAGING SHARES LIVE'S PACKS DIRECTORY. It is mounted read-only from
+# /srv/projects/holmes-gpt/packs, so staging serves exactly the corpus live serves.
 #
-# Not implemented here on purpose: how packs reach a host is undecided and the owner's
-# call between a release artifact from the private repo and a checkout on the runner
-# (PACKS.md records both). Fill in the marked block; change nothing else.
-host_packs_dir() { printf '%s\n' "$(server_dir)/packs"; }
+# That makes this script READ-ONLY with respect to packs, and the reason is not style.
+# If a staging deploy could write to the shared directory, a staging deploy would be
+# changing what the live site quotes — a change to live made by a staging run, which is
+# the one thing "staging first" exists to prevent. So there is no fetch here, no install
+# and no rollback of packs. The corpus belongs to live, and only a live deploy (not
+# wired yet) or the owner by hand may change it.
+#
+# The cost of that, accepted with the choice: a new or rebuilt index cannot be read on
+# staging before live serves it, because by the time it is in the shared directory live
+# is already serving it. See engine/examples/afterword/README.md.
+PACKS_SHARED_WITH_LIVE=1
+LIVE_DIR="${AFTERWORD_LIVE_DIR:-/srv/projects/holmes-gpt}"
 
-stage_packs() { # <scratch dir>
-  local out="$1"
-  install -d "$out"
+host_packs_dir() { printf '%s\n' "$LIVE_DIR/packs"; }
 
-  # Already on the host from an earlier deploy, and this commit pins nothing new:
-  # leave them alone. A code-only deploy must not disturb the corpus.
-  if [ ! -f packs.lock.json ] && compgen -G "$(host_packs_dir)/*/passages.jsonl" > /dev/null; then
-    say "packs: keeping the ones already on the host (this commit pins none)"
-    return 1 # 1 = nothing staged, which install_packs reads as "leave the host alone"
+# Read-only check: never creates, never writes, never deletes.
+verify_packs() {
+  local dir; dir="$(host_packs_dir)"
+
+  [ -d "$dir" ] || refuse \
+    "No packs directory at $dir. Staging shares the live corpus, so that is live's own
+directory and this deploy will not create it. Put the indexes there first (the app
+repo's holmes-gpt/docs/PACKS.md), or give staging its own directory
+(engine/examples/afterword/README.md)." packs-missing
+
+  compgen -G "$dir/*/passages.jsonl" > /dev/null || refuse \
+    "No passages.jsonl under $dir. Staging would come up with teachers that cannot quote
+anything, which looks fine and is not. Refusing before touching the host." packs-empty
+
+  # Consistency: if this is meant to be the shared arrangement, the directory must not
+  # be staging's own. Catches a later edit that moves one of the two without the other.
+  if [ "$PACKS_SHARED_WITH_LIVE" = 1 ]; then
+    case "$dir" in
+      "$(server_dir)"/*) refuse \
+        "$dir is under staging's own directory, but this script is set to share the live
+corpus (PACKS_SHARED_WITH_LIVE=1). One of the two has moved. Check LIVE_DIR here and the
+packs mount in holmes-gpt/docker-compose.staging.yml." packs-misconfigured ;;
+    esac
   fi
 
-  [ -f packs.lock.json ] || refuse \
-    "No packs on the host and no packs.lock.json at the repo root. A deploy must be able
-to say exactly which indexes it served; pin them there. See holmes-gpt/docs/PACKS.md." packs-unpinned
-
-  [ -n "${AFTERWORD_PACKS_TOKEN:-}" ] || refuse \
-    "packs.lock.json pins indexes but AFTERWORD_PACKS_TOKEN is not set. Add it as a
-secret of the stagedirector-staging environment (a fine-grained, read-only token for
-afterword-ai/new-thought-research) — see engine/examples/afterword/README.md." packs-missing
-
-  # >>> fill in: fetch the indexes named by packs.lock.json into "$out/<teacher>/passages.jsonl" <<<
-  # e.g. gh release download --repo afterword-ai/new-thought-research "$(jq -r .release packs.lock.json)" --dir "$out"
-  # Then check each file's sha256 against packs.lock.json and refuse (exit 2) on a mismatch:
-  # an index that is not the one pinned must never reach a page that cites it.
-  refuse "Pack fetch is not implemented yet (deploy/stagedirector.sh, stage_packs)." packs-unimplemented
-}
-
-install_packs() { # <scratch dir>
-  local out="$1" dst; dst="$(host_packs_dir)"
-  install -d "$dst"
-  # Replace whole teacher directories, so a half-written index is never served.
-  local teacher
-  for teacher in "$out"/*/; do
-    [ -d "$teacher" ] || continue
-    rm -rf "${dst:?}/$(basename "$teacher")"
-    mv "$teacher" "$dst/"
-  done
-  chmod -R a+rX "$dst"
+  say "packs: reading the live corpus at $dir, read-only"
 }
 
 # PACKS.md asks that a deploy record the sha256 of every index, so a citation on a page
-# can be traced to an exact build of an exact text. Printed into the run log and kept in
-# the state file that `status --json` reads.
+# can be traced to an exact build of an exact text. With a shared directory it also puts
+# in staging's own run log exactly which corpus live was serving at the time.
 packs_record() {
-  local dst; dst="$(host_packs_dir)" f
-  for f in "$dst"/*/passages.jsonl; do
+  local dir; dir="$(host_packs_dir)" f
+  for f in "$dir"/*/passages.jsonl; do
     [ -f "$f" ] || continue
     printf '%s %s\n' "$(basename "$(dirname "$f")")" "$(sha256sum "$f" | cut -d' ' -f1)"
   done
@@ -149,17 +143,14 @@ do_deploy() {
   local commit="${STAGEDIRECTOR_COMMIT:?no STAGEDIRECTOR_COMMIT}"
   preflight_staging
 
-  # Fetch the packs first, into scratch. Nothing on the host has changed yet, so every
-  # way this can fail is a clean refusal.
-  local scratch staged=0
-  scratch="$(mktemp -d)"
-  trap 'rm -rf "$scratch"' EXIT
-  if stage_packs "$scratch"; then staged=1; fi
+  # Packs are live's and read-only here, so this only checks they are there. It writes
+  # nothing, which is what keeps a staging deploy from changing what live quotes.
+  verify_packs
 
-  # Backup: the previous image ref, the SQLite data, and the corpus that was being
-  # served. All three, because code and corpus move independently here — a rollback that
-  # restored the old build but left a new index in place would be serving a pairing that
-  # was never deployed. Printed as soon as it exists.
+  # Backup: the previous image ref and the SQLite data. NOT the packs — they belong to
+  # live, this deploy cannot change them, and so there is nothing about them for a
+  # rollback to put back. Copying live's corpus into a staging backup directory would
+  # also quietly scatter it around the host. Printed as soon as it exists.
   local prev backup stamp dir
   prev="$(current_image)"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -167,31 +158,27 @@ do_deploy() {
   dir="$(server_dir)/backups/$backup"
   install -d "$dir"
   printf '%s\n' "${prev:-none}" > "$dir/image"
+  # Which corpus this deploy ran against, for the record. A note, not a copy.
+  packs_record > "$dir/packs.sha256" || true
   if docker volume inspect "${COMPOSE_PROJECT_STAGING}_holmes-gpt-staging-data" > /dev/null 2>&1; then
     docker run --rm \
       -v "${COMPOSE_PROJECT_STAGING}_holmes-gpt-staging-data:/data:ro" \
       -v "$dir:/out" \
       alpine:3 sh -c 'cd /data && tar czf /out/data.tgz .'
   fi
-  if [ -d "$(host_packs_dir)" ]; then
-    tar czf "$dir/packs.tgz" -C "$(host_packs_dir)" .
-  fi
   printf 'STAGEDIRECTOR_BACKUP=%s\n' "$backup"
 
   local image="${IMAGE_REPO}:${commit}"
   say "building $image"
   # The packs are not in the build context (holmes-gpt/.dockerignore excludes them), so
-  # the image is code only and this does not depend on the fetch above.
+  # the image is code only.
   docker build -t "$image" -f holmes-gpt/Dockerfile holmes-gpt
-
-  # Into place only now, just before the container that mounts it starts.
-  [ "$staged" = 1 ] && install_packs "$scratch"
 
   say "starting"
   AFTERWORD_IMAGE="$image" compose up -d --remove-orphans
   health
   write_state "$commit" "$image"
-  say "staging is serving $commit with:"
+  say "staging is serving $commit against the live corpus:"
   packs_record | sed 's/^/  /'
 }
 
@@ -209,17 +196,12 @@ do_rollback() {
       -v "$dir:/in:ro" \
       alpine:3 sh -c 'cd /data && rm -rf ./* && tar xzf /in/data.tgz'
   fi
-  # The corpus goes back with the code, so staging serves the pairing it served before.
-  if [ -f "$dir/packs.tgz" ]; then
-    local packs; packs="$(host_packs_dir)"
-    rm -rf "${packs:?}"
-    install -d "$packs"
-    tar xzf "$dir/packs.tgz" -C "$packs"
-    chmod -R a+rX "$packs"
-  fi
+  # Packs are not restored: they are live's, this stage never changed them, and a
+  # staging rollback must not rewrite what the live site quotes. $dir/packs.sha256
+  # records which corpus the backed-up deploy ran against, if that needs checking.
   AFTERWORD_IMAGE="$image" compose up -d
   health
-  say "staging rolled back to $image with:"
+  say "staging rolled back to $image, against the live corpus:"
   packs_record | sed 's/^/  /'
 }
 

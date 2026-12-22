@@ -98,6 +98,7 @@ rollback is just the previous tag plus the data snapshot.
 | Volume | `holmes-gpt-data` (external) | `holmes-gpt-staging_holmes-gpt-staging-data` |
 | Image | `ghcr.io/afterword-ai/afterword:latest` | `afterword-staging:<sha>`, built on the host |
 | Anthropic key, admin password | live's | staging's own |
+| Passage indexes | `/srv/projects/holmes-gpt/packs` | the same directory, mounted read-only |
 | Resource caps | none | 768 MB / 0.75 CPU |
 
 The deploy script refuses outright if the staging Compose project name ever equals
@@ -116,34 +117,29 @@ That graceful degradation is exactly why packs are not optional for a deploy. A 
 site whose teachers silently cannot quote looks completely fine. So in
 `deploy/stagedirector.sh`, missing packs are a **refusal**, never a quiet success.
 
-The work is split in two, which is the part worth keeping if the rest is rewritten:
+Staging shares live's corpus (owner, 2026-12-21 — see
+[Packs: staging shares live's corpus](#packs-staging-shares-lives-corpus-settled) for
+what that costs and how to undo it). The practical effect on this stage is simple:
 
-- **`stage_packs`** fetches into a scratch directory, before anything on the host has
-  changed. Everything that can fail lives here, so a failure is a clean exit `2` with
-  the host untouched and the reason on the dashboard.
-- **`install_packs`** moves that scratch directory into place, after the backup and just
-  before the container that mounts it starts. Whole teacher directories are replaced at
-  once, so a half-written index is never served.
+- **`verify_packs`** is all there is. It checks the indexes exist under
+  `/srv/projects/holmes-gpt/packs` and refuses — exit `2`, host untouched, reason on the
+  dashboard — if they do not.
+- **Nothing on this stage writes packs.** No fetch, no install, no pack rollback, and no
+  `AFTERWORD_PACKS_TOKEN`. A staging run that could write the shared directory would be
+  changing what the live site quotes.
+- **Every deploy records the sha256 of each index**, in the run log, in the state file
+  that `status --json` reads, and as `packs.sha256` in the backup — so a citation traces
+  to an exact build of an exact text, and so staging's own log says which corpus live
+  was serving when that deploy ran. `PACKS.md` asks for this.
+- **The backup holds no copy of the corpus**, because this stage cannot change it and a
+  rollback therefore has nothing to put back.
 
-It needs `AFTERWORD_PACKS_TOKEN` (a fine-grained, read-only token for the research repo,
-held as a secret of the `stagedirector-staging` environment) and a `packs.lock.json` in
-the commit pinning which indexes it expects. A commit that pins nothing, with packs
-already on the host, is a code-only deploy and leaves the corpus alone.
-
-The fetch body is a marked `>>> fill in <<<` block. Deliberately: how packs reach a host
-is undecided and the owner's — a release artifact published from the private repo, or a
-checkout of it on the runner. `PACKS.md` records both.
-
-**Two things this configuration does because `PACKS.md` asks for them:**
-
-- **Every deploy records the sha256 of each index**, in the run log and in the state file
-  `status --json` reads, so a citation on a page traces to an exact build of an exact
-  text. The fill-in block should also check each fetched file against `packs.lock.json`
-  and refuse on a mismatch.
-- **The backup covers the corpus as well as the code and the database.** Code and corpus
-  move independently here, so a rollback that restored the old image but left a newer
-  index in place would be serving a pairing that was never deployed. Rollback puts both
-  back.
+When live is wired to Stage Director, the fetch belongs *there*: a live deploy is the
+thing allowed to change the corpus, and it is where `AFTERWORD_PACKS_TOKEN`,
+`packs.lock.json` and a sha256 check against it should live. How packs reach the host at
+all is still open and the owner's — a release artifact published from the private repo,
+or a checkout of it on the runner; `PACKS.md` records both. Until then the files get
+there by hand, as they do for live today.
 
 ---
 
@@ -183,7 +179,8 @@ check, or delete the job and let Stage Director own live once it is wired).
 3. Invite outside programmers with **Write**, never Maintain or Admin (either can change
    protection rules).
 4. Environment `stagedirector-staging`, deployment branches = default branch only, with
-   `AFTERWORD_PACKS_TOKEN` as its secret.
+   `STAGEDIRECTOR_BASIC_AUTH` as its secret. The pack token belongs on the live
+   environment when live is wired, not here: staging only reads the corpus.
 5. When live is wired later: environment `stagedirector-live` with **required reviewers =
    the code owners**. The repo is public, so this is available — a genuinely stronger
    lock than the other Stage Director projects can have.
@@ -227,26 +224,51 @@ every visitor reaches the app as `127.0.0.1` and the per-IP rate limiting in
 `src/lib/server/security.ts` becomes one shared bucket for the whole internet. Set
 `XFF_DEPTH=2` if the Cloudflare record is proxied rather than DNS-only.
 
-## The decision still open
+## Packs: staging shares live's corpus (settled)
 
-### One packs directory on the host, or two?
+**Owner, 2026-12-21: one packs directory, live's.** Staging mounts
+`/srv/projects/holmes-gpt/packs` read-only at `/app/packs`, so it quotes exactly what
+live quotes. There is one corpus on the machine and one sha256 record.
 
-This changes one line in `docker-compose.staging.yml` and what the owner creates on
-kamatera1.
+**What that forces, and why it is not negotiable within the choice:** staging is
+*read-only* on packs. `deploy/stagedirector.sh` has no pack fetch, no install and no
+pack rollback — only `verify_packs`, which checks the indexes are there and refuses the
+deploy if they are not. If a staging deploy could write to a shared directory, then a
+staging deploy would change what the live site quotes: a change to live, made by a
+staging run, which is the one thing staging-first exists to prevent. Sharing the
+directory is a decision about the corpus; it is not a licence for staging to edit live.
 
-**Two directories** (`/srv/projects/holmes-gpt-staging/packs` beside live's own) is what
-this configuration does. It means staging can serve a corpus live does not have yet —
-which is precisely how a new teacher, or a rebuilt index, gets read and reviewed before
-anybody can quote it in public. It costs a second directory and a second sha256 record,
-and a corpus then has to be promoted deliberately rather than appearing on both at once.
+So the corpus is changed by a live deploy (not wired yet) or by the owner on the host,
+and never by anything Stage Director does to staging.
 
-**One shared directory** is less to keep track of, and a deploy to staging is then only
-ever a code deploy. But a corpus cannot be reviewed before live serves it, and a bad
-index on staging is the same bad index on live. For a product whose whole claim is
-quoting real people accurately with book and page, that is the weaker arrangement.
+**What this is good for.** A code change is tested against the real corpus, not a copy
+that has drifted. The `/api/chat` answers you read on staging are the answers live would
+give. And there is only one set of files to keep readable and to account for.
 
-Recommended: two. It is the arrangement that makes staging worth having for this
-particular product, and it is what the files here assume.
+**What it costs.** A new or rebuilt index cannot be reviewed on staging before live
+serves it, because by the time the file is in the shared directory live is already
+serving it. For a new teacher, or a re-cleaned text, the review has to happen before the
+file reaches that directory — in the research repo, or on a local checkout with
+`PACKS_DIR` pointed somewhere else, or by giving staging its own directory for that
+piece of work.
+
+**If that becomes the thing that hurts**, it is two lines back: `./packs` in
+`holmes-gpt/docker-compose.staging.yml`, and `PACKS_SHARED_WITH_LIVE=0` with a fetch in
+`deploy/stagedirector.sh`. `verify_packs` already refuses if the two ever disagree, so a
+half-done switch fails loudly instead of quietly serving an empty corpus.
+
+### Consequences on the host
+
+- `/srv/projects/holmes-gpt/packs` must be readable by **uid 1001** inside staging's
+  container as well as live's. They are the same uid, so if live can read it staging
+  can, but the directory itself is under `/srv/projects/holmes-gpt`
+  (`root:actions-runner 0750`) — check staging's container actually sees the files after
+  the first deploy rather than assuming it.
+- Staging's own directory therefore holds `.env`, `secrets/` and `backups/` only. No
+  `packs/`; if one appears there it is doing nothing and should be removed, because the
+  mount is absolute.
+- A staging backup records `packs.sha256` — which corpus that deploy ran against — but
+  no copy of the files. There is nothing for a staging rollback to put back.
 
 ---
 
@@ -273,13 +295,13 @@ engine/examples/afterword/apply-to-app-repo.sh ~/Sites/Ernest-Holmes-AI
 
 Nothing below can be done from code, and none of it has been done.
 
-1. **kamatera1.** Create `/srv/projects/holmes-gpt-staging/{secrets,packs,backups}`
-   (root, mode 0750, group-readable by the runner's user). Fill `.env` from
+1. **kamatera1.** Create `/srv/projects/holmes-gpt-staging/{secrets,backups}` (root,
+   mode 0750, group-readable by the runner's user). Fill `.env` from
    `staging.env.example` (0640) and write staging's own Anthropic key into
    `secrets/anthropic_api_key` (0400, owner uid 1001). Do **not** copy live's key or
-   live's `ADMIN_PASSWORD`. `packs/` holds the teacher indexes, readable by uid 1001;
-   the deploy fills it, but the directory should exist first so Compose does not create
-   it as root.
+   live's `ADMIN_PASSWORD`. No `packs/` here: staging mounts live's, read-only. Make
+   sure `/srv/projects/holmes-gpt/packs` exists and holds at least one
+   `<teacher>/passages.jsonl`, or the first deploy refuses with `packs-missing`.
 2. **Runner labels.** Add the label `afterword-staging` to the existing kamatera1 runner
    (or register a second one). Make sure a runner labelled `sd-gate` is online — the
    rules check needs it and it touches no host, so host1's will do.
@@ -298,18 +320,19 @@ Nothing below can be done from code, and none of it has been done.
 4. **GitHub, `afterword-ai/Ernest-Holmes-AI`:** merge the pull request with the five
    files; add `.github/CODEOWNERS`; turn on branch protection on `main` as listed above;
    create the environment `stagedirector-staging` (deployment branches: default branch
-   only) with `AFTERWORD_PACKS_TOKEN` and `STAGEDIRECTOR_BASIC_AUTH`.
+   only) with `STAGEDIRECTOR_BASIC_AUTH`. No pack token is needed on this stage: staging
+   never fetches a corpus.
 5. **GitHub App.** Install Stage Director's GitHub App on the `afterword-ai` account and
    note its installation id.
 6. **Stage Director on ovh1**, `deploy/.env`: add `afterword-ai/Ernest-Holmes-AI` to
    `STAGEDIRECTOR_REPOS` and `afterword-ai=<installation id>` to
    `GITHUB_APP_INSTALLATIONS`, then `docker compose up -d` in `deploy/`.
-7. **First deploy:** press Update on staging in the dashboard, with live untouched. It
-   will refuse with `packs-unimplemented` until the pack fetch is filled in — which is
-   the correct behaviour, not a failure to fix in a hurry. To see staging serve before
-   that is decided, copy a set of indexes into
-   `/srv/projects/holmes-gpt-staging/packs/<teacher>/passages.jsonl` by hand; the deploy
-   then leaves them alone and records their sha256.
+7. **First deploy:** press Update on staging in the dashboard, with live untouched. If
+   live's packs directory is populated, this should go all the way through; if it is
+   not, the run refuses with `packs-missing` and changes nothing. Afterwards, check that
+   staging's container really can read the shared directory — the run log lists an
+   sha256 per index, and an empty list there means the mount is visible but the files
+   are not readable by uid 1001.
 
 ## Turning live on later
 
@@ -319,7 +342,9 @@ A separate, deliberate change, and the owner's to make:
   `deploy` / `rollback` / `status` commands and `runner: afterword-live`.
 - `deploy/stagedirector.sh`: write the live half, which refuses today. Live's data volume
   is `external: true` and must stay that way.
-- Environment `stagedirector-live` with required reviewers.
+- Environment `stagedirector-live` with required reviewers, and the pack secrets:
+  a live deploy is the run that should be allowed to change the corpus, so
+  `AFTERWORD_PACKS_TOKEN`, `packs.lock.json` and the sha256 check belong on that stage.
 - Decide what happens to `docker-build-push.yml`'s deploy job, so there is one way to
   reach live and not two.
 
