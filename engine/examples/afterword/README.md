@@ -38,13 +38,14 @@ logs back.
 
 Three corrections worth having:
 
-1. **The packs are a build-time input, not a runtime one.** They sit at
-   `holmes-gpt/src/lib/server/packs/<teacher>/passages.jsonl` and `npm run build`
-   bundles them into the SvelteKit output — the Dockerfile says so in as many words
-   ("It now lives in `src/lib/server/packs/holmes/knowledge` and is bundled into the
-   build, so no copy is needed"). So a deploy needs the packs **before `docker build`**.
-   A host-side volume of pack files would not work without a code change. See
-   "[The packs](#the-packs)".
+1. **The packs are a run-time input, mounted from the host.** They are not in the repo,
+   not in the image (`holmes-gpt/.dockerignore` excludes them), and the app reads
+   `$PACKS_DIR/<teacher>/passages.jsonl` from disk on first use. This was settled by
+   [PR #43](https://github.com/afterword-ai/Ernest-Holmes-AI/pull/43) on
+   `claude/packs-out-of-git`, open and mergeable at the time of writing; before it, they
+   were bundled into the build and a deploy would have needed them before
+   `docker build`. The staging compose file follows production: `PACKS_DIR=/app/packs`
+   and `./packs:/app/packs:ro`. See "[The packs](#the-packs)".
 2. **kamatera1 already has a self-hosted runner**, labelled
    `[self-hosted, kamatera1, holmes-gpt]`, and the existing `docker-build-push.yml`
    already deploys live from it with `docker compose … up -d` plus a health poll. The
@@ -106,27 +107,43 @@ live's, and it never runs `docker compose down`.
 
 ## The packs
 
-The teachers' passage indexes are moving out of the public repo into a gitignored
-`packs/` directory sourced from the private `afterword-ai/new-thought-research`. That
-work belongs to another session; this configuration has to *accommodate* it, and does:
+The teachers' passage indexes live in the private `afterword-ai/new-thought-research`,
+not in the app repo and not in the image. The app reads them from disk at run time and
+**starts fine without them**: a teacher with no index answers in their idiom and quotes
+nothing, and the boot log says so (`holmes-gpt/docs/PACKS.md`).
 
-- `deploy/stagedirector.sh` has one function, `ensure_packs`, that runs **before**
-  `docker build` and is the only place a deploy gets packs.
-- If packs are already in the checkout (true today, and true for as long as the move is
-  in progress) it does nothing, so this configuration works before and after the move.
-- If they are not, it needs `AFTERWORD_PACKS_TOKEN` (a fine-grained, read-only token for
-  `afterword-ai/new-thought-research`, held as a secret of the `stagedirector-staging`
-  environment) and a `packs.lock.json` at the repo root pinning exactly which packs this
-  commit expects.
-- With neither, it **refuses** — exit `2`, nothing on the host touched, and the dashboard
-  shows the reason. A deploy never silently ships an app with no passages.
-- The fetch itself is a marked `>>> fill in <<<` block. Deliberately: the shape of the
-  pack source (a release asset, a tag, a git checkout) is the other session's call.
+That graceful degradation is exactly why packs are not optional for a deploy. A staging
+site whose teachers silently cannot quote looks completely fine. So in
+`deploy/stagedirector.sh`, missing packs are a **refusal**, never a quiet success.
 
-**One thing that must be settled with that session:** because the build bundles the
-packs, `packs.lock.json` (or whatever pins them) has to be *in the commit being
-deployed*. Otherwise "what is on staging" is the commit plus an unrecorded set of pack
-files, and a rollback to an older commit would not restore the packs that went with it.
+The work is split in two, which is the part worth keeping if the rest is rewritten:
+
+- **`stage_packs`** fetches into a scratch directory, before anything on the host has
+  changed. Everything that can fail lives here, so a failure is a clean exit `2` with
+  the host untouched and the reason on the dashboard.
+- **`install_packs`** moves that scratch directory into place, after the backup and just
+  before the container that mounts it starts. Whole teacher directories are replaced at
+  once, so a half-written index is never served.
+
+It needs `AFTERWORD_PACKS_TOKEN` (a fine-grained, read-only token for the research repo,
+held as a secret of the `stagedirector-staging` environment) and a `packs.lock.json` in
+the commit pinning which indexes it expects. A commit that pins nothing, with packs
+already on the host, is a code-only deploy and leaves the corpus alone.
+
+The fetch body is a marked `>>> fill in <<<` block. Deliberately: how packs reach a host
+is undecided and the owner's — a release artifact published from the private repo, or a
+checkout of it on the runner. `PACKS.md` records both.
+
+**Two things this configuration does because `PACKS.md` asks for them:**
+
+- **Every deploy records the sha256 of each index**, in the run log and in the state file
+  `status --json` reads, so a citation on a page traces to an exact build of an exact
+  text. The fill-in block should also check each fetched file against `packs.lock.json`
+  and refuse on a mismatch.
+- **The backup covers the corpus as well as the code and the database.** Code and corpus
+  move independently here, so a rollback that restored the old image but left a newer
+  index in place would be serving a pairing that was never deployed. Rollback puts both
+  back.
 
 ---
 
@@ -203,6 +220,25 @@ the owner's call. Two things follow from the choice and should be decided with i
 Once settled: fill in `url:` and `smokeTest:` on the staging stage, switch `trigger:` to
 `auto`, and uncomment the `push:` block in the workflow file.
 
+### And: one packs directory on the host, or two?
+
+Decide this at the same time, because it changes one line in
+`docker-compose.staging.yml` and what the owner has to create on kamatera1.
+
+**Two directories** (`/srv/projects/holmes-gpt-staging/packs` beside live's own) is what
+this configuration does. It means staging can serve a corpus live does not have yet —
+which is precisely how a new teacher, or a rebuilt index, gets read and reviewed before
+anybody can quote it in public. It costs a second directory and a second sha256 record,
+and a corpus then has to be promoted deliberately rather than appearing on both at once.
+
+**One shared directory** is less to keep track of, and a deploy to staging is then only
+ever a code deploy. But a corpus cannot be reviewed before live serves it, and a bad
+index on staging is the same bad index on live. For a product whose whole claim is
+quoting real people accurately with book and page, that is the weaker arrangement.
+
+Recommended: two. It is the arrangement that makes staging worth having for this
+particular product, and it is what the files here assume.
+
 ---
 
 ## Files, and where each goes
@@ -227,10 +263,13 @@ engine/examples/afterword/apply-to-app-repo.sh ~/Sites/Ernest-Holmes-AI
 
 Nothing below can be done from code, and none of it has been done.
 
-1. **kamatera1.** Create `/srv/projects/holmes-gpt-staging/{secrets,backups}` (root, mode
-   0750, group-readable by the runner's user). Fill `.env` from `staging.env.example`
-   (0640) and write staging's own Anthropic key into `secrets/anthropic_api_key` (0400,
-   owner uid 1001). Do **not** copy live's key or live's `ADMIN_PASSWORD`.
+1. **kamatera1.** Create `/srv/projects/holmes-gpt-staging/{secrets,packs,backups}`
+   (root, mode 0750, group-readable by the runner's user). Fill `.env` from
+   `staging.env.example` (0640) and write staging's own Anthropic key into
+   `secrets/anthropic_api_key` (0400, owner uid 1001). Do **not** copy live's key or
+   live's `ADMIN_PASSWORD`. `packs/` holds the teacher indexes, readable by uid 1001;
+   the deploy fills it, but the directory should exist first so Compose does not create
+   it as root.
 2. **Runner labels.** Add the label `afterword-staging` to the existing kamatera1 runner
    (or register a second one). Make sure a runner labelled `sd-gate` is online — the
    rules check needs it and it touches no host, so host1's will do.
@@ -248,7 +287,10 @@ Nothing below can be done from code, and none of it has been done.
    `GITHUB_APP_INSTALLATIONS`, then `docker compose up -d` in `deploy/`.
 7. **First deploy:** press Update on staging in the dashboard, with live untouched. It
    will refuse with `packs-unimplemented` until the pack fetch is filled in — which is
-   the correct behaviour, not a failure to fix in a hurry.
+   the correct behaviour, not a failure to fix in a hurry. To see staging serve before
+   that is decided, copy a set of indexes into
+   `/srv/projects/holmes-gpt-staging/packs/<teacher>/passages.jsonl` by hand; the deploy
+   then leaves them alone and records their sha256.
 
 ## Turning live on later
 

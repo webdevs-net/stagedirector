@@ -12,8 +12,9 @@
 #     --project-directory /srv/projects/holmes-gpt-staging up -d
 #
 # /srv/projects/holmes-gpt-staging holds the server-only files, as live's directory does:
-#   .env                        ADMIN_PASSWORD=... (staging's own, not live's)
-#   secrets/anthropic_api_key   staging's own Anthropic key, one line
+#   .env                            ADMIN_PASSWORD=... (staging's own, not live's)
+#   secrets/anthropic_api_key       staging's own Anthropic key, one line
+#   packs/<teacher>/passages.jsonl  the passage indexes (0644, readable by uid 1001)
 name: holmes-gpt-staging
 
 services:
@@ -30,12 +31,25 @@ services:
     env_file: .env
     environment:
       - DB_DIR=/app/data
+      - PACKS_DIR=/app/packs
       # So a visitor, a log line or a screenshot can never be mistaken for live.
       - PUBLIC_STAGE=staging
     secrets:
       - anthropic_api_key
     volumes:
       - holmes-gpt-staging-data:/app/data
+      # The teacher indexes, which are not in the image and not in git (the app repo's
+      # holmes-gpt/docs/PACKS.md). deploy/stagedirector.sh lands them in
+      # /srv/projects/holmes-gpt-staging/packs/<teacher>/passages.jsonl before starting
+      # the container; read-only, because the app never writes them.
+      #
+      # This is staging's OWN packs directory, not live's. That is deliberate and is the
+      # more useful of the two arrangements: staging can serve a corpus live does not
+      # have yet, which is how a new teacher gets reviewed before going live. The cost
+      # is two directories and two sha256 records. To share live's instead, change this
+      # one line to an absolute path — but then a corpus cannot be reviewed on staging
+      # before live serves it, and a bad index on staging is a bad index on live.
+      - ./packs:/app/packs:ro
     restart: unless-stopped
     # Staging shares the machine with live: keep it from eating the box.
     deploy:
