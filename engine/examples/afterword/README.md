@@ -299,6 +299,8 @@ engine/examples/afterword/apply-to-app-repo.sh ~/Sites/Ernest-Holmes-AI
 ## Owner steps, by hand
 
 Nothing below can be done from code, and none of it has been done.
+To work through them on the host, use [SETUP-CHECKLIST.md](SETUP-CHECKLIST.md): the same
+steps as tickable boxes, with the commands and the order they have to happen in.
 
 1. **kamatera1.** Create `/srv/projects/holmes-gpt-staging/{secrets,backups}` (root,
    mode 0750, group-readable by the runner's user). Fill `.env` from
