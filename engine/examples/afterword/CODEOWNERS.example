@@ -1,0 +1,20 @@
+# Afterword code owners. Goes to afterword-ai/Ernest-Holmes-AI as .github/CODEOWNERS.
+# The repo has none today, which is why the live lock cannot hold yet.
+#
+# Stage Director reads this file from the DEFAULT BRANCH only, never from the commit
+# being deployed, and expands teams. For a `pushers: code-owners` stage it requires that
+# BOTH github.actor and github.triggering_actor appear on the `*` line below, that
+# neither is a bot, and that the commit carries a `stagedirector/approval/<stage>`
+# status created by one of these people with their own GitHub sign-in.
+#
+# So: everyone on the `*` line can put Afterword live. Nobody else can, however much
+# repo access they have. Keep it to the owner.
+
+* @<owner-github-login>
+
+# Branch protection on main must require code-owner review for at least these, or the
+# lock above can be edited away by anyone with write access:
+/.github/CODEOWNERS      @<owner-github-login>
+/.github/workflows/      @<owner-github-login>
+/stagedirector.yml       @<owner-github-login>
+/deploy/                 @<owner-github-login>

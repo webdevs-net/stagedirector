@@ -1,0 +1,79 @@
+# Afterword staging on kamatera1, beside live. Goes to the app repo as
+# holmes-gpt/docker-compose.staging.yml.
+#
+# Written, NOT run. Everything here is deliberately named so that nothing it creates or
+# removes can collide with live's `holmes-gpt` Compose project or its external
+# `holmes-gpt-data` volume.
+#
+# The deploy job runs it with the staging server directory as the project directory, so
+# the relative paths below resolve there:
+#
+#   docker compose -p holmes-gpt-staging -f holmes-gpt/docker-compose.staging.yml \
+#     --project-directory /srv/projects/holmes-gpt-staging up -d
+#
+# /srv/projects/holmes-gpt-staging holds the server-only files, as live's directory does:
+#   .env                            ADMIN_PASSWORD=... (staging's own, not live's)
+#   secrets/anthropic_api_key       staging's own Anthropic key, one line
+#
+# The packs are NOT here: staging shares live's, from /srv/projects/holmes-gpt/packs,
+# read-only. See the volumes section below.
+name: holmes-gpt-staging
+
+services:
+  holmes-gpt:
+    # Built on the host by deploy/stagedirector.sh and pinned to the commit, so staging
+    # is never "whatever :latest happens to be". No registry round-trip, and rollback is
+    # just the previous tag.
+    image: ${AFTERWORD_IMAGE:-afterword-staging:latest}
+    container_name: holmes-gpt-staging
+    ports:
+      # Loopback only, and NOT live's 5544. Whatever fronts staging (nginx vhost,
+      # Cloudflare tunnel) proxies 127.0.0.1:5545.
+      - "127.0.0.1:5545:3000"
+    env_file: .env
+    environment:
+      - DB_DIR=/app/data
+      - PACKS_DIR=/app/packs
+      # So a visitor, a log line or a screenshot can never be mistaken for live.
+      - PUBLIC_STAGE=staging
+    secrets:
+      - anthropic_api_key
+    volumes:
+      - holmes-gpt-staging-data:/app/data
+      # The teacher indexes, which are not in the image and not in git (the app repo's
+      # holmes-gpt/docs/PACKS.md).
+      #
+      # Owner, 2026-12-21: staging SHARES LIVE'S corpus. This is live's own directory,
+      # mounted read-only, so staging quotes exactly what live quotes and a staging
+      # deploy can never change what the live site serves. deploy/stagedirector.sh only
+      # reads it — there is no fetch, no install and no rollback of packs on this stage.
+      #
+      # Absolute on purpose: a relative ./packs would resolve against staging's own
+      # project directory and quietly give staging a second, empty corpus.
+      #
+      # The trade-off that came with the choice: a new or rebuilt index cannot be read
+      # on staging before live serves it. To change that, give staging its own
+      # directory (./packs) and put the fetch back in deploy/stagedirector.sh.
+      - /srv/projects/holmes-gpt/packs:/app/packs:ro
+    restart: unless-stopped
+    # Staging shares the machine with live: keep it from eating the box.
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+          cpus: "0.75"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  anthropic_api_key:
+    file: ./secrets/anthropic_api_key
+
+volumes:
+  # Not external, and not live's `holmes-gpt-data`: staging's database is its own and
+  # may be thrown away. Compose prefixes it with the project name, so the real volume is
+  # holmes-gpt-staging_holmes-gpt-staging-data.
+  holmes-gpt-staging-data:

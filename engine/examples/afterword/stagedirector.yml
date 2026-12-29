@@ -1,0 +1,54 @@
+# Afterword on Stage Director. Goes to the root of afterword-ai/Ernest-Holmes-AI.
+#
+# Written, checked against src/lib/config/schema.ts, and NOT run. Nothing here has
+# touched kamatera1, GitHub settings or DNS.
+#
+# Shape: one SvelteKit app served from holmes-gpt/, built into a Docker image and run
+# with plain `docker compose` on kamatera1. Staging runs beside live as its own Compose
+# project. See README.md next to this file.
+version: 1
+name: Afterword
+group: Afterword
+kind: SvelteKit · Docker · kamatera1
+branch: main
+
+stages:
+  - id: local
+    name: Local
+    pushers: none
+    trigger: manual
+
+  - id: staging
+    name: Staging
+    # Owner, 2026-12-21: staging is a subdomain on kamatera1, beside the existing
+    # ernestholmes.us vhost. The hostname below is the one the vhost and the DNS record
+    # must use; it is in one place here and one place in staging.conf.
+    url: https://staging.ernestholmes.us/
+    # Fetched by the workflow after a deploy; only 2xx passes. Staging sits behind HTTP
+    # Basic auth, so the stagedirector-staging environment needs STAGEDIRECTOR_BASIC_AUTH
+    # (user:password) or every one of these comes back 401 and fails the run.
+    smokeTest: [/, /api/health]
+    pushers: developers
+    # Still manual: the host does not exist yet. Once a deploy has reached it and the
+    # smoke test passes, switch to `auto` and uncomment the `push:` block in
+    # .github/workflows/stagedirector.yml, and a merge to main updates staging by itself.
+    trigger: manual
+    deploy: deploy/stagedirector.sh deploy staging
+    rollback: deploy/stagedirector.sh rollback staging {backup}
+    status: deploy/stagedirector.sh status --json
+    runner: afterword-staging
+
+  - id: live
+    name: Live
+    url: https://ernestholmes.us/
+    # Not wired to anything. `pushers: none` makes the workflow's gate refuse every
+    # deploy, rollback and pin into this stage, whoever asks, so the live site keeps
+    # being updated the way it is today (.github/workflows/docker-build-push.yml) until
+    # the owner decides otherwise. Turning live on is a deliberate change: see README,
+    # "Turning live on later". It needs CODEOWNERS, the stagedirector-live environment
+    # and the live half of deploy/stagedirector.sh, which refuses today.
+    pushers: none
+    trigger: manual
+
+# npm ci + SvelteKit build + docker build + compose up, on the host.
+timeoutMinutes: 45

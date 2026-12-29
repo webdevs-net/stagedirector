@@ -74,6 +74,26 @@ describe("parseConfig", () => {
     expect(cfg.stages.map((s) => s.name)).toEqual(["Example App Dev", "Beta", "Released"]);
   });
 
+  it("parses the Afterword example (staging wired, live present but pushable by nobody)", () => {
+    const cfg = parseConfig(
+      readFileSync(join(process.cwd(), "engine/examples/afterword/stagedirector.yml"), "utf8"),
+    );
+    expect(cfg.stages.map((s) => s.id)).toEqual(["local", "staging", "live"]);
+    const staging = cfg.stages[1];
+    expect(staging.pushers).toBe("developers");
+    expect(staging.runner).toBe("afterword-staging");
+    expect(staging.deploy).toBeTruthy();
+    // Owner, 2026-12-21: a subdomain on kamatera1. The smoke test needs the url, and
+    // the stage sits behind Basic auth, so STAGEDIRECTOR_BASIC_AUTH must be set for it.
+    expect(staging.url).toBe("https://staging.ernestholmes.us/");
+    expect(staging.smokeTest).toEqual(["/", "/api/health"]);
+    // Live exists so the dashboard shows the whole path, but nothing can be pushed to
+    // it: the gate refuses every deploy, rollback and pin into a `pushers: none` stage.
+    const live = cfg.stages[2];
+    expect(live.pushers).toBe("none");
+    expect(live.deploy).toBeUndefined();
+  });
+
   it("refuses an unknown host, type or a timeout over 6 hours", () => {
     const base = `version: 1\nname: X\nstages:\n  - {id: local, name: Local, pushers: none, trigger: manual}\n`;
     expect(safeParseConfig(base + "host: host1\n").ok).toBe(false);
