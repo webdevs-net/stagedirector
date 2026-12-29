@@ -1,4 +1,4 @@
-import { ActionButton } from "./ActionButton";
+import { PutLiveAnywayButton } from "./PutLiveAnywayButton";
 import { Icon } from "./ui";
 import type { GoLiveCheckFailure } from "@/lib/goLiveCheck";
 
@@ -23,11 +23,9 @@ export function GoLiveCheckBanner({ repo, stageId, stageName, failure, historyHr
       <p className="text-[15px] text-soft">
         Best: fix what failed, then put live again. Or put it live anyway. That OK counts once, for this update, and also lets it replace edits made on the live server (the update keeps a backup of every file it replaces).
       </p>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-4">
         {canOverride && (
-          <ActionButton act="run" repo={repo} stageId={stageId} kind="update" overwrite className="bg-card text-amber-ink ring-1 ring-line-strong">
-            Put live anyway
-          </ActionButton>
+          <PutLiveAnywayButton repo={repo} stageId={stageId} />
         )}
         <a href={historyHref} className="font-medium text-blue-fg underline">See the checks</a>
       </div>

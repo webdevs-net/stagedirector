@@ -16,6 +16,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 - Contributor files: `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting), `CODE_OF_CONDUCT.md`, issue templates and a pull request template. Nothing for projects to do.
 - README: "New in 0.7.3" (rows by title in "What differs now", review screenshots with headless Chrome).
 - Runner watchdog (`engine/runner/watchdog.sh`): reads the container's start time with `python3` instead of `date -d`, which macOS does not have. On a Mac it fell back to 0, so a runner that had only just started could be restarted before it finished registering; a time it cannot read now counts as "just started". Same fix the owner's installed copy has had since 2026-12-08.
+- "Put live anyway" is a large filled button, and the run window shows it too. That window now says "Not put live: the go-live check failed" in amber, instead of "Something went wrong — undone" in red. Nothing for projects to do.
 - Fix: "Put live anyway" shows again after a failed go-live check. The page replaced the check's own message with the plain "Refused before changing anything", so the banner with the button never appeared. A deploy that failed for real could also read "refused, nothing changed", because the words were found in the script GitHub prints in the log; only the printed message counts now.
 
 ## 0.7.3 - 2026-12-13
