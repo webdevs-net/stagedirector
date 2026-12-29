@@ -11,8 +11,7 @@ import { sampleActivity, sampleProjects } from "./sample";
 import { invalidate, swr } from "./swr";
 import { asCaller } from "./gateway";
 import { refusalOfRun } from "./runs";
-import { refusalFromNote, refusalNote } from "@/lib/refusal";
-import { unsavedWorkOf } from "@/lib/unsavedWork";
+import { noteHasOwnBanner, refusalFromNote, refusalNote } from "@/lib/refusal";
 import { runnerStateNow } from "./runners";
 import { launchStarter } from "./starter";
 import { runLabels, wantRunners } from "./ondemandWant";
@@ -139,8 +138,9 @@ export async function getActivityFresh(repo: string, limit: number): Promise<Act
       const why = await runFailureReason(gh, repo, e.runId!).catch(() => null);
       if (why) e.note = why;
       // Refused before it changed anything (deploy command exit 2, pinned, no approval…): say so,
-      // so History reads "update refused", not a failure. Work not in git keeps its own note (its banner reads it).
-      if (unsavedWorkOf(why) || e.action.startsWith("content-")) return; // a content run is never "refused" like a deploy
+      // so History reads "update refused", not a failure. Work not in git and a failed go-live check keep their own
+      // note: their banners read it, and "Put live anyway" only shows when that note is intact.
+      if (noteHasOwnBanner(why) || e.action.startsWith("content-")) return; // a content run is never "refused" like a deploy
       // The workflow's "Deploy refused" annotation says it; older workflow copies only say it in the log.
       const refusal = refusalFromNote(why) ?? (await refusalOfRun(repo, e.runId!).catch(() => null));
       if (refusal) e.note = refusalNote(refusal);
