@@ -59,3 +59,8 @@ export async function applyContentAction(repo: string, stageId: string, previewR
 export async function autoPreviewAction(repo: string) {
   return data.autoContentPreview(repo);
 }
+
+/** Quiet start of the go-live check when what is on staging has none (after a run ends, or when the project page opens). */
+export async function autoGoLiveCheckAction(repo: string) {
+  return data.autoGoLiveCheck(repo);
+}

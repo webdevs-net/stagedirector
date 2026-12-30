@@ -335,6 +335,13 @@ Example: Photosurgeon `scripts/content-diff.sh` (fingerprint files kept current 
 A read-only answer to "would Put live work right now?", started by the toolbox's **Check before going live**
 (`action: preflight`) on the last stage. The workflow refuses it on any other stage and when the command is
 missing. It runs while the stage is pinned. A code owner starts it; a Claude session may ask.
+It checks the commit on the stage before the last one: what Put live would send.
+
+**It also runs by itself.** When an update waits on the stage before the last one and that commit has no check
+newer than its deploy (or the check is over a day old), the dashboard starts one and shows the result beside Put
+live. It starts as the signed-in code owner, so it needs the dashboard open in a code owner's browser: when a run
+ends, or when the project page opens. It never starts while another run is going or waiting, never repeats a check
+that failed or was stopped until the next update, and never puts anything live. Put live still runs its own check.
 
 The command must:
 - **change nothing** on any stage (read only, dry runs only);

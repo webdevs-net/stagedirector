@@ -264,3 +264,64 @@ describe("waiting changes", () => {
     expect(p.waiting.map((c) => c.pr)).toEqual([11, 12]); // what is on staging but not on the commit seen on live
   });
 });
+
+describe("go-live check by itself", () => {
+  const withCheck = () => {
+    const f = fake.repo(REPO).files;
+    f["stagedirector.yml"] = f["stagedirector.yml"].replace("tools: {", "tools: {preflight: scripts/preflight.sh, ");
+  };
+  beforeEach(() => {
+    (globalThis as { __sdAskedChecks?: Map<string, unknown> }).__sdAskedChecks?.clear();
+  });
+
+  it("checks the commit waiting on staging, not the one already live; the button does too", async () => {
+    withCheck();
+    const { data } = await load();
+    expect(await data.autoGoLiveCheck("owner", REPO)).toBe("started");
+    expect(fake.latestRun(REPO)!.inputs).toMatchObject({ stage: "live", action: "preflight", commit: sha(4), requested_by: "owner" });
+    fake.finish(REPO, fake.latestRun(REPO)!.id);
+    expect((await data.performAction("owner", { repo: REPO, stageId: "live", action: "preflight" })).ok).toBe(true);
+    expect(fake.repo(REPO).runs).toHaveLength(2);
+    expect(fake.latestRun(REPO)!.inputs.commit).toBe(sha(4));
+  });
+
+  it("two tabs asking at once start one check", async () => {
+    withCheck();
+    const { data } = await load();
+    const r = await Promise.all([data.autoGoLiveCheck("owner", REPO), data.autoGoLiveCheck("owner", REPO)]);
+    expect(r.sort()).toEqual(["skipped", "started"]);
+    expect(fake.repo(REPO).runs).toHaveLength(1);
+  });
+
+  it("never starts for a developer, a Claude session, a project without the command, or while a run is going", async () => {
+    const { data } = await load();
+    expect(await data.autoGoLiveCheck("owner", REPO)).toBe("skipped"); // no tools.preflight
+    withCheck();
+    expect(await data.autoGoLiveCheck("dev", REPO)).toBe("skipped");
+    expect(await data.autoGoLiveCheck("claude:owner", REPO)).toBe("skipped");
+    expect(await data.openRequests(REPO)).toEqual([]);
+    expect(fake.repo(REPO).runs).toHaveLength(0);
+    await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) });
+    expect(await data.autoGoLiveCheck("owner", REPO)).toBe("skipped");
+    expect(fake.repo(REPO).runs).toHaveLength(1);
+  });
+
+  it("shows what failed, does not repeat it, and checks again after the next staging deploy", async () => {
+    withCheck();
+    const { data } = await load();
+    await data.autoGoLiveCheck("owner", REPO);
+    const run = fake.latestRun(REPO)!;
+    run.log.push("STAGEDIRECTOR_PREFLIGHT=staging\tok\tmatches", "STAGEDIRECTOR_PREFLIGHT=live\tfail\tserver edits");
+    fake.finish(REPO, run.id, "failure");
+    (globalThis as { __sdAskedChecks?: Map<string, unknown> }).__sdAskedChecks!.clear();
+    expect(await data.autoGoLiveCheck("owner", REPO)).toBe("skipped");
+    const view = (await data.getGoLiveCheck(REPO, "live"))!;
+    expect(view).toMatchObject({ runId: run.id, state: "failed", commit: sha(4) });
+    expect(view.checks).toEqual([{ name: "staging", status: "ok", detail: "matches" }, { name: "live", status: "fail", detail: "server edits" }]);
+
+    run.run_started_at = run.created_at = new Date(Date.now() - 60_000).toISOString();
+    await data.performAction("dev", { repo: REPO, stageId: "staging", action: "deploy", commit: sha(4) });
+    fake.finish(REPO, fake.latestRun(REPO)!.id);
+    expect(await data.autoGoLiveCheck("owner", REPO)).toBe("started");
+  });
+});

@@ -388,6 +388,23 @@ export async function autoContentPreview(repo: string): Promise<"started" | "ski
   return r;
 }
 
+/** The newest go-live check on the last stage (tools.preflight), or null. */
+export async function getGoLiveCheck(repo: string, stageId: string) {
+  if (!live()) return mock.sampleGoLiveCheck(repo, stageId);
+  return gh.getGoLiveCheck(repo, stageId).catch(() => null);
+}
+
+/** Starts the go-live check when what is on staging has none (see github/data autoGoLiveCheck). Quiet, and only when no run is going. */
+export async function autoGoLiveCheck(repo: string): Promise<"started" | "skipped"> {
+  if (!live()) return "skipped";
+  const login = await gh.currentLogin();
+  if (!login) return "skipped";
+  if ((await runs.activeRuns()).some((r) => r.repo === repo && r.state === "running")) return "skipped";
+  const r = await gh.autoGoLiveCheck(login, repo).catch(() => "skipped" as const);
+  if (r === "started") await runs.notePending(repo, (await gh.getProjectFresh(repo, login))!.config.stages.at(-1)!.id, "preflight", login);
+  return r;
+}
+
 /**
  * Apply the preview `previewRun` to the last stage. Only a code owner, as a person, on the newest, passed,
  * recent, unused preview (src/lib/auth/permissions.ts decide, checked again by the workflow's gate).
