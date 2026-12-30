@@ -15,6 +15,7 @@ import { noteHasOwnBanner, refusalFromNote, refusalNote } from "@/lib/refusal";
 import { runnerStateNow } from "./runners";
 import { launchStarter } from "./starter";
 import { runLabels, wantRunners } from "./ondemandWant";
+import { parsePreflight, rehearsalState, type GoLiveCheckView } from "@/lib/rehearsal";
 import { parseApplyResult, parseContentPreview, previewState, SELECTABLE_KINDS, type ApplyResult, type ContentPreview, type PreviewRef } from "@/lib/contentPush";
 
 /** Page reads newer than this are served as is; older ones are served and refreshed behind. */
@@ -365,7 +366,8 @@ async function performActionFresh(actor: string, input: ActionInput): Promise<Ac
   }
 
   if (!gh) return { ok: false, status: 503, error: "GitHub is not connected (sample mode)" };
-  let commit = input.commit ?? stages[idx].commit;
+  // The go-live check is about what Put live would send: the stage before, not what the last stage already has.
+  let commit = input.commit ?? (input.action === "preflight" ? prev?.commit : null) ?? stages[idx].commit;
   // A backup, a cache clear or a copy of live content does not move code, so it needs no record of what is on the stage:
   // the workflow only wants a commit to check out its scripts. Use the source branch's tip.
   if (!commit && (input.action === "snapshot" || input.action === "clear-cache" || input.action === "copy-live" || input.action === "content-preview" || input.action === "preflight")) {
@@ -488,6 +490,51 @@ export async function autoPreview(actor: string, repo: string): Promise<"started
   if (view && (view.state === "running" || view.state === "queued")) return "skipped";
   if (st !== "none" && st !== "stale") return "skipped";
   const r = await performAction(actor, { repo, stageId: live.id, action: "content-preview" });
+  return r.ok && r.recordedAs === "action" ? "started" : "skipped";
+}
+
+/** The newest go-live check run on a stage, with what each check said once it has ended. */
+async function goLiveCheckFresh(gh: Octokit, repo: string, stageId: string, runs?: RunInfo[]): Promise<GoLiveCheckView | null> {
+  const newest = (runs ?? (await recentRuns(gh, repo, 50))).find((r) => r.action === "preflight" && r.stageId === stageId);
+  if (!newest?.commit) return null;
+  const ended = newest.state === "passed" || newest.state === "failed";
+  const lines = ended ? (await finishedRunLog(gh, repo, newest.id).catch(() => "")).split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, "")) : [];
+  return { runId: newest.id, url: newest.url, at: newest.startedAt, commit: newest.commit, state: newest.state, checks: parsePreflight(lines) };
+}
+
+/** For the Overview: from the page cache. Decisions use goLiveCheckFresh. */
+export async function getGoLiveCheck(repo: string, stageId: string): Promise<GoLiveCheckView | null> {
+  const gh = getOctokit();
+  if (!gh || !configuredRepos().includes(repo)) return null;
+  return swr(`go-live-check:${repo}:${stageId}`, FRESH_MS, () => goLiveCheckFresh(gh, repo, stageId));
+}
+
+// GitHub lists a new run a few seconds after it is sent: remember what was just asked, so two open tabs start one check.
+const asked = ((globalThis as unknown as { __sdAskedChecks?: Map<string, { commit: string; at: number }> }).__sdAskedChecks ??= new Map());
+const ASKED_MS = 2 * 60_000;
+
+/**
+ * Starts the go-live check by itself when an update waits on the stage before the last one and no check of it is
+ * fresh. As the signed-in code owner, never as a Claude session. Skips while any run of the project is going or
+ * queued (GitHub holds one waiting run; that place is for a person's press), and never repeats a failed check.
+ */
+export async function autoGoLiveCheck(actor: string, repo: string): Promise<"started" | "skipped"> {
+  const gh = getOctokit();
+  if (!gh || actor.startsWith("claude:")) return "skipped";
+  const project = await getProjectFresh(repo, actor);
+  const stages = project?.config.stages ?? [];
+  if (!project || stages.length < 2 || !project.config.tools?.preflight) return "skipped";
+  if ((await getRoleFor(repo, actor)) !== "code-owner") return "skipped";
+  const live = stages[stages.length - 1];
+  const staging = project.stages.find((s) => s.stageId === stages[stages.length - 2].id) ?? null;
+  const runs = await recentRuns(gh, repo, 50);
+  if (runs.some((r) => r.state === "running" || r.state === "queued")) return "skipped";
+  const check = await goLiveCheckFresh(gh, repo, live.id, runs);
+  if (rehearsalState({ staging, live: project.stages.find((s) => s.stageId === live.id) ?? null, check }) !== "due" || !staging?.commit) return "skipped";
+  const last = asked.get(repo);
+  if (last && last.commit === staging.commit && Date.now() - last.at < ASKED_MS) return "skipped";
+  asked.set(repo, { commit: staging.commit, at: Date.now() });
+  const r = await performAction(actor, { repo, stageId: live.id, action: "preflight", commit: staging.commit });
   return r.ok && r.recordedAs === "action" ? "started" : "skipped";
 }
 

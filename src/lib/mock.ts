@@ -67,7 +67,7 @@ const EXAMPLE_SITE: ProjectConfig = {
       runner: "host1",
     },
   ],
-  tools: { clearCache: "scripts/clear-cache.sh", syncCheck: "scripts/deploy.sh drift", pushContent: {
+  tools: { clearCache: "scripts/clear-cache.sh", syncCheck: "scripts/deploy.sh drift", preflight: "scripts/preflight.sh", pushContent: {
       preview: "scripts/content-push.sh preview",
       apply: "scripts/content-push.sh apply",
       // A project's own run window labels and line (engine/contract.md "tools.pushContent"); optional.
@@ -431,6 +431,20 @@ export async function answerDemoRequest(repo: string, id: string, actor: string,
   REQ.open = REQ.open.filter((x) => x.id !== id);
   REQ.log.unshift({ id: `ans-${Date.now()}`, at: new Date().toISOString(), actor, action: ok ? "push" : "decline", stageId: r.stageId, commit: r.commit, answers: id, result: ok ? "queued" : undefined, note: ok ? `OK for ${r.actor}'s request` : `declined ${r.actor}'s request` });
   return null;
+}
+
+/** Demo data for the go-live check beside Put live (sample mode only): passed, with one note. */
+export function sampleGoLiveCheck(repo: string, stageId: string): import("./rehearsal").GoLiveCheckView | null {
+  const p = PROJECTS.find((x) => x.repo === repo);
+  const staging = p?.stages.at(-2);
+  if (repo !== "example-org/example-site" || stageId !== "live" || !staging?.commit) return null;
+  return {
+    runId: 1, url: "https://github.com/example-org/example-site/actions", at: new Date(Date.now() - 4 * 60_000).toISOString(), commit: staging.commit, state: "passed",
+    checks: [
+      { name: "staging", status: "ok", detail: "staging matches main" },
+      { name: "parity", status: "warn", detail: "live and staging differ: one plugin is newer on staging" },
+    ],
+  };
 }
 
 /** Demo data for the Content card and the review page (sample mode only): a fresh preview of the example site. */
