@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { autoPreviewAction, listRunsAction, startRunAction, stopRunAction } from "@/app/actions";
+import { autoGoLiveCheckAction, autoPreviewAction, listRunsAction, startRunAction, stopRunAction } from "@/app/actions";
 import type { ActiveRun, RunKind } from "@/lib/data";
 import { announceChange } from "@/components/LiveRefresh";
 import { runLine } from "@/lib/runBlock";
@@ -47,12 +47,18 @@ export function RunsProvider({ children, idleMs = 60_000 }: { children: ReactNod
   }, [anyRunning, refresh]);
   // A deploy that just ended: make the content preview, so the Content card is ready. The server decides whether
   // the project has push content, whether the preview is stale, and whether the line has room.
+  // The go-live check comes after it: when any run ends and no preview starts, ask for a check. The server starts
+  // one only when an update waits on staging unchecked and nothing else is going.
   const seen = useRef(new Map<string, ActiveRun["state"]>());
   useEffect(() => {
     for (const r of runs) {
       const was = seen.current.get(r.id);
-      if (was === "running" && r.state === "passed" && (r.kind === "update" || r.kind === "put-live")) {
-        autoPreviewAction(r.repo).then((x) => { if (x === "started") refresh(); }).catch(() => undefined);
+      if (was === "running" && r.state !== "running" && r.kind !== "preflight") {
+        const deployed = r.state === "passed" && (r.kind === "update" || r.kind === "put-live");
+        (deployed ? autoPreviewAction(r.repo).catch(() => "skipped" as const) : Promise.resolve("skipped" as const))
+          .then((x) => (x === "started" ? x : autoGoLiveCheckAction(r.repo)))
+          .then((x) => { if (x === "started") refresh(); })
+          .catch(() => undefined);
       }
       seen.current.set(r.id, r.state);
     }

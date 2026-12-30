@@ -15,11 +15,13 @@ import { PreviewToggle } from "@/components/PreviewToggle";
 import { RunnerBanner, RunnersPanel } from "@/components/RunnerBanner";
 import { ContentCard } from "@/components/ContentCard";
 import { changeCount, changeTypes, previewState } from "@/lib/contentPush";
-import { getActivity, getContentPreview, releaseCandidates, repoToSlug, runnerReport, runnerStatus, stageLink } from "@/lib/data";
+import { getActivity, getContentPreview, getGoLiveCheck, releaseCandidates, repoToSlug, runnerReport, runnerStatus, stageLink } from "@/lib/data";
 import { unresolvedFailures, verbOf } from "@/lib/runResult";
 import { unsavedWorkOf } from "@/lib/unsavedWork";
 import { goLiveCheckOf } from "@/lib/goLiveCheck";
 import { GoLiveCheckBanner } from "@/components/GoLiveCheckBanner";
+import { GoLiveRehearsal } from "@/components/GoLiveRehearsal";
+import { rehearsalState } from "@/lib/rehearsal";
 import { isRefusedNote } from "@/lib/refusal";
 import { UnsavedWorkBanner } from "@/components/UnsavedWorkBanner";
 import { FoldedBanners } from "@/components/FoldedBanners";
@@ -55,6 +57,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
     stagingDeployedAt: middle ? st(middle.id)?.deployedAt ?? null : null,
     preview: contentView ? { passed: contentView.ref.passed, failed: contentView.state === "failed", at: contentView.ref.at, commit: contentView.commit, empty: contentView.preview.empty, applied: contentView.ref.applied } : null,
   });
+  const hasCheck = !!p.config.tools?.preflight && !!middle;
+  const checkView = hasCheck ? await getGoLiveCheck(p.repo, last.id).catch(() => null) : null;
+  const rehearsal = hasCheck ? rehearsalState({ staging: st(middle!.id) ?? null, live: st(last.id) ?? null, check: checkView }) : "off";
   const failures = p.busy ? [] : unresolvedFailures(activity, p.stages);
   const stageNameOf = (id?: string) => stages.find((s) => s.id === id)?.name ?? "A stage";
   const midRunning = middle ? st(middle.id)?.running ?? null : null;
@@ -249,6 +254,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
             <span className={`font-semibold ${approved ? "" : "text-muted"}`}>{w.putLive}</span>
           </li>
         </ol>
+
+        {rehearsal !== "off" && (
+          <GoLiveRehearsal repo={p.repo} stageId={last.id} state={rehearsal} view={checkView} canRun={isOwner}
+            askKey={`${st(middle!.id)?.commit}:${st(middle!.id)?.deployedAt}`} hold={hasContent && (contentState === "none" || contentState === "stale")} />
+        )}
 
         {isOwner ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
