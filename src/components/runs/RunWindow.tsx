@@ -5,30 +5,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActiveRun } from "@/lib/data";
 import { repoToSlug } from "@/lib/shared";
 import { Icon } from "../ui";
-import { refusedTitle } from "@/lib/refusal";
+import { goLiveCheckOf } from "@/lib/goLiveCheck";
+import { PutLiveAnywayButton } from "../PutLiveAnywayButton";
+import { runTitle } from "./runTitle";
 import { waitingText } from "./waiting";
 import { nextLabel, notStartedText, runClock } from "@/lib/runBlock";
 import { useRuns } from "./RunsProvider";
 
-const VERB: Record<ActiveRun["kind"], string> = { update: "Updating", "put-live": "Putting live:", undo: "Undoing on", "clear-cache": "Clearing cache on", snapshot: "Backing up", "copy-live": "Copying live into", "content-preview": "Previewing content for", "content-apply": "Pushing content to", preflight: "Checking before going live:", pin: "Pinning", unpin: "Unpinning" };
-
 function elapsed(r: ActiveRun, now: number) {
   return runClock(r, now);
-}
-
-/** Headline for a run; `short` for the minimised pill. */
-export function runTitle(r: ActiveRun, short = false) {
-  if (r.state === "passed") return r.kind === "clear-cache" ? "Cache cleared" : r.kind === "snapshot" ? "Backup saved" : r.kind === "copy-live" ? `Live copied into ${r.stageName}` : r.kind === "preflight" ? "Ready to go live" : r.kind === "content-preview" ? "Content preview ready" : r.kind === "content-apply" ? `Content pushed to ${r.stageName}` : r.kind === "pin" ? `${r.stageName} pinned` : r.kind === "unpin" ? `${r.stageName} unpinned` : `${r.stageName} updated`;
-  if (r.state === "refused") return refusedTitle(r.kind, r.stageName, short);
-  if (r.state === "failed") {
-    if (r.kind === "preflight") return "Not ready to go live: see the checks";
-    if (r.kind === "content-preview") return "Preview failed";
-    if (r.failure?.nothingWritten) return short ? "Stopped — nothing written" : "Stopped at the rules check — nothing was written";
-    if (r.kind === "content-apply") return "Apply failed — read why below";
-    return "Something went wrong — undone";
-  }
-  if (r.state === "stopped") return "Stopped — nothing changed";
-  return `${VERB[r.kind]} ${r.stageName.toLowerCase()}…`;
 }
 
 /** CSS variable on <html>: how far the run panel reaches up from the bottom of the window, in px. */
@@ -115,12 +100,14 @@ export function RunWindow() {
       {visible.map((r) => {
         const done = r.state !== "running";
         const ok = r.state === "passed";
-        const bad = r.state === "failed";
+        // Stopped by the go-live check: nothing broke and nothing changed, so amber like its banner, not red.
+        const check = r.state === "failed" ? goLiveCheckOf(r.failure?.reason) : null;
+        const bad = r.state === "failed" && !check;
         const refused = r.state === "refused";
         // The run waiting behind this one, if any: starts by itself when this ends, can be cancelled.
         const line = lineFor(r.repo);
         const next = !done && line.active?.id === r.id ? line.waiting : null;
-        const tone = !done ? "bg-card" : ok ? "bg-teal-soft" : bad ? "bg-red-soft" : refused ? "bg-amber-soft" : "bg-chip";
+        const tone = !done ? "bg-card" : ok ? "bg-teal-soft" : bad ? "bg-red-soft" : refused || check ? "bg-amber-soft" : "bg-chip";
         const base = `/p/${repoToSlug(r.repo)}`;
         if (isMini(r.id)) {
           return (
@@ -134,8 +121,8 @@ export function RunWindow() {
         return (
           <section key={r.id} aria-label={`${r.projectName} run`} className={`flex flex-col gap-3 rounded-t-[24px] p-5 shadow-[0_12px_40px_rgba(30,43,58,.22)] sm:rounded-xl ${tone}`}>
             <div className="flex items-start gap-3">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${!done ? "bg-blue" : ok ? "bg-teal" : bad ? "bg-red-dot" : refused ? "bg-amber" : "bg-muted"}`}>
-                <Icon name={ok ? "check" : bad || refused ? "alert" : "refresh"} className={!done ? "run-spin" : ""} />
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${!done ? "bg-blue" : ok ? "bg-teal" : bad ? "bg-red-dot" : refused || check ? "bg-amber" : "bg-muted"}`}>
+                <Icon name={ok ? "check" : bad || refused || check ? "alert" : "refresh"} className={!done ? "run-spin" : ""} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-muted">{r.projectName}</p>
@@ -161,6 +148,12 @@ export function RunWindow() {
               </>
             )}
             {refused && <p className="text-soft">{r.refusedReason ? `${r.refusedReason} ` : ""}Nothing on {r.stageName.toLowerCase()} changed.</p>}
+            {check && (
+              <div role="alert" className="flex flex-col gap-3">
+                <p className="text-[15px] text-soft">Failed: {check.failed.join(", ") || "see the run"}. Nothing on {r.stageName.toLowerCase()} changed. Putting it live anyway counts once, for this update, and also replaces edits made on the live server (with a backup).</p>
+                <PutLiveAnywayButton repo={r.repo} stageId={r.stageId} className="w-full" />
+              </div>
+            )}
             {bad && (
               <div role="alert" className="rounded-xl bg-card/70 px-3 py-2 text-[15px]">
                 <p className="font-medium text-red-fg">{r.failure?.reason ?? (r.failure?.step ? `The step "${r.failure.step}"${r.failure.job ? ` in ${r.failure.job}` : ""} failed.` : "GitHub gave no reason; the run's log has the detail.")}</p>
@@ -185,7 +178,7 @@ export function RunWindow() {
               <Link href={done ? `${base}/history` : `${base}/updating?stage=${r.stageId}`} className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-card px-4 font-semibold border border-line">
                 {done ? "See the log" : "Open details"}
               </Link>
-              {bad && r.url && <a href={r.url} target="_blank" rel="noreferrer" className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-card px-4 font-semibold border border-line">Run on GitHub</a>}
+              {(bad || check) && r.url && <a href={r.url} target="_blank" rel="noreferrer" className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-card px-4 font-semibold border border-line">Run on GitHub</a>}
               {done && (
                 <button type="button" aria-label="Close" onClick={() => setGone({ ...gone, [r.id]: true })} className="min-h-11 rounded-lg px-4 font-medium text-soft">Close</button>
               )}

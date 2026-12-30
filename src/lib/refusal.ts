@@ -18,7 +18,9 @@ export interface Refusal {
   reason: string | null;
 }
 
-const DEPLOY_REFUSED = /Deploy command refused \(exit 2\)/;
+// Only the printed line: GitHub also prints the step's own script in the log (`    say "Deploy command refused …"`),
+// and matching that would call every failed deploy "refused, nothing changed".
+const DEPLOY_REFUSED = /^Deploy command refused \(exit 2\)/;
 const ERROR_LINE = /^(?:##\[error\])?\s*ERROR:\s*(.+)$/;
 // The workflow's own sentence, not its "##[error]… Files: …" annotation line (that one lists every file).
 const UNSAVED = /^(\S.* has work that is not in [0-9a-f]{7,40} \(.*?\))/;
@@ -62,6 +64,14 @@ export function refusalFromLog(lines: string[]): Refusal | null {
   return null;
 }
 
+/**
+ * True when a failure note has its own banner with a button ("Overwrite anyway", "Put live anyway"). That banner
+ * reads the note, so it must stay as it is and never be replaced by the plain refusalNote.
+ */
+export function noteHasOwnBanner(note: string | null | undefined): boolean {
+  return !!unsavedWorkOf(note) || !!goLiveCheckOf(note);
+}
+
 const PREFIX = "Refused before changing anything";
 
 /** The history note for a refused run: "Refused before changing anything: <reason>". */
@@ -71,7 +81,7 @@ export function refusalNote(r: Refusal): string {
 
 /** True when a history note says the run was refused (this module's note, or work not in git). */
 export function isRefusedNote(note: string | null | undefined): boolean {
-  return !!note && (note.startsWith(PREFIX) || !!unsavedWorkOf(note) || !!goLiveCheckOf(note));
+  return !!note && (note.startsWith(PREFIX) || noteHasOwnBanner(note));
 }
 
 /** Headline for a refused run: "Not put live: Stage Director stopped before changing anything". */

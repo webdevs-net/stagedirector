@@ -4,7 +4,7 @@ import { RUN_STEPS } from "@/lib/shared";
 import { ActionButton } from "../ActionButton";
 import { CheckPanel } from "../CheckPanel";
 import { Icon } from "../ui";
-import { runTitle } from "./RunWindow";
+import { runTitle } from "./runTitle";
 import { waitingText } from "./waiting";
 import { notStartedText, runClock } from "@/lib/runBlock";
 import { useRuns } from "./RunsProvider";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRefusedNote, refusalFromLog, refusalFromNote, refusalNote, refusedTitle } from "./refusal";
+import { isRefusedNote, noteHasOwnBanner, refusalFromLog, refusalFromNote, refusalNote, refusedTitle } from "./refusal";
 import { failureText } from "./github/repo";
 import { resultDot, verbOf } from "./runResult";
 import type { ActivityEvent } from "./types";
@@ -45,6 +45,11 @@ describe("refusalFromLog", () => {
     });
   });
 
+  it("ignores the step's own script, which GitHub prints in every log", () => {
+    const script = '    say "Deploy command refused (exit 2). Nothing on $STAGE changed."; exit 1';
+    expect(refusalFromLog(["=== deploy live ===", `\u001b[36;1m${script}\u001b[0m`, "##[error]Process completed with exit code 1."])).toBeNull();
+    expect(refusalFromLog(["=== deploy live ===", script, "##[error]Process completed with exit code 1."])).toBeNull();
+  });
   it("does not call a real failure a refusal", () => {
     // The deploy ran, the smoke test failed, the safety net put the old version back.
     expect(refusalFromLog([
@@ -79,6 +84,11 @@ describe("refusalFromNote (the workflow's 'Deploy refused' annotation)", () => {
 });
 
 describe("refused runs in words", () => {
+  it("notes with their own button banner are left alone", () => {
+    expect(noteHasOwnBanner("deploy live: Go-live check failed for live, so nothing was put live. Failed: parity")).toBe(true);
+    expect(noteHasOwnBanner("Refused before changing anything.")).toBe(false);
+    expect(noteHasOwnBanner(null)).toBe(false);
+  });
   it("titles say nothing changed, for live and for other stages", () => {
     expect(refusedTitle("put-live", "Live site")).toBe("Not put live: Stage Director stopped before changing anything");
     expect(refusedTitle("update", "Staging")).toBe("Staging not updated: Stage Director stopped before changing anything");
