@@ -10,6 +10,7 @@ Add notes under **Unreleased** in every PR; they move under a version number on 
 
 ## Unreleased
 
+- Security: `npm run dev` and `npm run dev:live` listen on this computer only (`127.0.0.1`). They used to answer every device on the same network, and with `STAGEDIRECTOR_DEV_LOGIN` set every visitor counts as that person, so anyone on the Wi-Fi could approve and put live. Restart a dashboard that is already running to pick this up. Docker and `npm start` are unchanged: production builds ignore `STAGEDIRECTOR_DEV_LOGIN`. Nothing for projects to do.
 - Go-live check runs by itself: once an update has landed on staging, the dashboard starts the project's read-only check (`tools.preflight`) and shows the result beside Put live ("Go-live check passed", or which check found a problem and why), so a problem shows before anyone presses. It starts as the signed-in code owner, when a run ends or the project page opens, after the content preview. It never takes the one waiting place in the line, never repeats a failed check by itself, and never puts anything live. Nothing for projects to do; projects without `tools.preflight` see no change.
 - Fix: "Check before going live" checked the commit already on the last stage instead of the one waiting on the stage before it, so with an update waiting it could only answer "not ready". It now checks what Put live would send.
 - License: MIT (`LICENSE`, README section, `package.json`). Free to use, change and share.
